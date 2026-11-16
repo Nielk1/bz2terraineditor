@@ -60,6 +60,9 @@ namespace BZ2TerrainEditor
         private string lastAlpha3;
         private string[] lastTileMap = new string[4];
         private string[] lastRotationMap = new string[4];
+        private string[] lastFlipMap = new string[4];
+        private string[] lastScaleMap = new string[4];
+        private string[] lastUVModeMap = new string[4];
 
         #endregion
 
@@ -207,10 +210,26 @@ namespace BZ2TerrainEditor
             this.tileMap1Preview.Image = this.generateTileMapImage(this.terrain.InfoMap, 1);
             this.tileMap2Preview.Image = this.generateTileMapImage(this.terrain.InfoMap, 2);
             this.tileMap3Preview.Image = this.generateTileMapImage(this.terrain.InfoMap, 3);
-            this.rotationMap0Preview.Image = this.generateRotationMapImage(this.terrain.RotationMap, 0);
-            this.rotationMap1Preview.Image = this.generateRotationMapImage(this.terrain.RotationMap, 1);
-            this.rotationMap2Preview.Image = this.generateRotationMapImage(this.terrain.RotationMap, 2);
-            this.rotationMap3Preview.Image = this.generateRotationMapImage(this.terrain.RotationMap, 3);
+            this.rotationMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.rotationMap0Preview.Image = this.generateRotationMapImage(0);
+            this.rotationMap1Preview.Image = this.generateRotationMapImage(1);
+            this.rotationMap2Preview.Image = this.generateRotationMapImage(2);
+            this.rotationMap3Preview.Image = this.generateRotationMapImage(3);
+            this.flipMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.flipMap0Preview.Image = this.generateFlipMapImage(0);
+            this.flipMap1Preview.Image = this.generateFlipMapImage(1);
+            this.flipMap2Preview.Image = this.generateFlipMapImage(2);
+            this.flipMap3Preview.Image = this.generateFlipMapImage(3);
+            this.scaleMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.scaleMap0Preview.Image = this.generateScaleMapImage(0);
+            this.scaleMap1Preview.Image = this.generateScaleMapImage(1);
+            this.scaleMap2Preview.Image = this.generateScaleMapImage(2);
+            this.scaleMap3Preview.Image = this.generateScaleMapImage(3);
+            this.uvModeMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.uvModeMap0Preview.Image = this.generateUVModeMapImage(0);
+            this.uvModeMap1Preview.Image = this.generateUVModeMapImage(1);
+            this.uvModeMap2Preview.Image = this.generateUVModeMapImage(2);
+            this.uvModeMap3Preview.Image = this.generateUVModeMapImage(3);
             RegenerateDerivativeData();
             if (this.terrain.Version < 4)
             {
@@ -944,11 +963,10 @@ namespace BZ2TerrainEditor
             return bmp;
         }
 
-        private Bitmap generateRotationMapImage(byte[,] map, int layer)
+        private Bitmap generateRotationMapImage(int layer)
         {
-            int width = map.GetUpperBound(0) + 1;
-            int height = map.GetUpperBound(1) + 1;
-            int shift = layer * 2;
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
 
             byte[] buffer = new byte[width * height * 3];
 
@@ -957,8 +975,86 @@ namespace BZ2TerrainEditor
             {
                 for (int x = 0; x < width; x++)
                 {
-                    int rot = (map[x, y] >> shift) & 0x3;
+                    int rot = this.terrain.GetTileRotation(layer, x, y);
                     byte color = (byte)(rot * 85);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
+        private Bitmap generateFlipMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int flip = this.terrain.GetTileFlip(layer, x, y);
+                    byte color = (byte)(flip != 0 ? 255 : 0);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
+        private Bitmap generateScaleMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int scale = this.terrain.GetTileScale(layer, x, y);
+                    byte color = (byte)(scale * 36);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
+        private Bitmap generateUVModeMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int mode = this.terrain.GetTileUVMode(layer, x, y);
+                    byte color = (byte)(mode * 85);
                     buffer[i++] = color;
                     buffer[i++] = color;
                     buffer[i++] = color;
@@ -1213,9 +1309,9 @@ namespace BZ2TerrainEditor
             Program.EditorInstances--;
         }
 
-        #region Event Handlers
+#region Event Handlers
 
-        #region Menu
+#region Menu
 
         private void newTerrain(object sender, EventArgs e)
         {
@@ -1310,9 +1406,9 @@ namespace BZ2TerrainEditor
             dialog.ShowDialog();
         }
 
-        #endregion
+#endregion
 
-        #region Height Map
+#region Height Map
 
         private void heightMapPreview_Click(object sender, EventArgs e)
         {
@@ -1834,9 +1930,9 @@ namespace BZ2TerrainEditor
             this.heightMapOverlay.Visible = this.heightMapOverlayCheck.Checked;
         }
 
-        #endregion
+#endregion
 
-        #region Color Map
+#region Color Map
 
         private void colorMapPreview_Click(object sender, EventArgs e)
         {
@@ -1884,9 +1980,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.colorMapPreview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Normal Map
+#region Normal Map
 
         private void normalMapPreview_Click(object sender, EventArgs e)
         {
@@ -1942,9 +2038,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.normalMapPreview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Cell Type Map
+#region Cell Type Map
 
         private void cellMapPreview_Click(object sender, EventArgs e)
         {
@@ -2106,9 +2202,9 @@ namespace BZ2TerrainEditor
             this.saveImage(generateCellTypeImage(this.terrain.CellMap, CellType.Sloped));
         }
         
-        #endregion
+#endregion
 
-        #region Alpha Map 1
+#region Alpha Map 1
 
         private void alphaMap1Preview_Click(object sender, EventArgs e)
         {
@@ -2150,9 +2246,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.alphaMap1Preview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Alpha Map 2
+#region Alpha Map 2
 
         private void alphaMap2Preview_Click(object sender, EventArgs e)
         {
@@ -2194,9 +2290,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.alphaMap2Preview.Image);
         }
 
-        #endregion
+#endregion
         
-        #region Alpha Map 3
+#region Alpha Map 3
 
         private void alphaMap3Preview_Click(object sender, EventArgs e)
         {
@@ -2238,9 +2334,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.alphaMap3Preview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Tile Map
+#region Tile Map
 
         private void importTileMap(int layer)
         {
@@ -2360,18 +2456,20 @@ namespace BZ2TerrainEditor
             this.saveImage(this.tileMap3Preview.Image);
         }
 
-        #endregion
+#endregion
 
-        #endregion
+#endregion
 
-        #region Rotation Map
+#region Rotation Map
 
         private void importRotationMap(int layer)
         {
             if (this.terrain == null)
                 return;
 
-            Bitmap bitmap = this.loadBitmap(ref lastRotationMap[layer], this.terrain.RotationMap.GetUpperBound(0) + 1, this.terrain.RotationMap.GetUpperBound(1) + 1);
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastRotationMap[layer], width, height);
             if (bitmap == null)
                 return;
 
@@ -2380,16 +2478,13 @@ namespace BZ2TerrainEditor
             byte[] buffer = new byte[data.Height * data.Stride];
             Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
 
-            int shift = layer * 2;
-            byte mask = (byte)~(0x3 << shift);
-
             for (int y = 0; y < data.Height; y++)
             {
                 for (int x = 0; x < data.Width; x++)
                 {
                     byte val = buffer[y * data.Stride + x * 3];
                     byte rot = (byte)Math.Min(3, val / 64);
-                    terrain.RotationMap[x, y] = (byte)((terrain.RotationMap[x, y] & mask) | (rot << shift));
+                    this.terrain.SetTileRotation(layer, x, y, rot);
                 }
             }
 
@@ -2489,6 +2584,384 @@ namespace BZ2TerrainEditor
             this.saveImage(this.rotationMap3Preview.Image);
         }
 
+        #region Flip Map
+
+        private void importFlipMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastFlipMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte flip = (byte)(val >= 128 ? 1 : 0);
+                    this.terrain.SetTileFlip(layer, x, y, flip);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void flipMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap0Preview.Image, "Flip Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void flipMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(0);
+        }
+
+        private void flipMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap0Preview.Image);
+        }
+
+        private void flipMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap1Preview.Image, "Flip Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void flipMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(1);
+        }
+
+        private void flipMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap1Preview.Image);
+        }
+
+        private void flipMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap2Preview.Image, "Flip Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void flipMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(2);
+        }
+
+        private void flipMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap2Preview.Image);
+        }
+
+        private void flipMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap3Preview.Image, "Flip Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void flipMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(3);
+        }
+
+        private void flipMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap3Preview.Image);
+        }
+
+        #endregion
+
+        #region Scale Map
+
+        private void importScaleMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastScaleMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte scale = (byte)Math.Min(7, (val + 18) / 36);
+                    this.terrain.SetTileScale(layer, x, y, scale);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void scaleMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap0Preview.Image, "Scale Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void scaleMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(0);
+        }
+
+        private void scaleMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap0Preview.Image);
+        }
+
+        private void scaleMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap1Preview.Image, "Scale Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void scaleMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(1);
+        }
+
+        private void scaleMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap1Preview.Image);
+        }
+
+        private void scaleMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap2Preview.Image, "Scale Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void scaleMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(2);
+        }
+
+        private void scaleMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap2Preview.Image);
+        }
+
+        private void scaleMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap3Preview.Image, "Scale Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void scaleMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(3);
+        }
+
+        private void scaleMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap3Preview.Image);
+        }
+
+        #endregion
+
+        #region UV Mode Map
+
+        private void importUVModeMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastUVModeMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte mode = (byte)Math.Min(3, val / 64);
+                    this.terrain.SetTileUVMode(layer, x, y, mode);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void uvModeMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap0Preview.Image, "UV Mode Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void uvModeMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(0);
+        }
+
+        private void uvModeMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap0Preview.Image);
+        }
+
+        private void uvModeMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap1Preview.Image, "UV Mode Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void uvModeMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(1);
+        }
+
+        private void uvModeMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap1Preview.Image);
+        }
+
+        private void uvModeMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap2Preview.Image, "UV Mode Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void uvModeMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(2);
+        }
+
+        private void uvModeMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap2Preview.Image);
+        }
+
+        private void uvModeMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap3Preview.Image, "UV Mode Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.Show();
+        }
+
+        private void uvModeMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(3);
+        }
+
+        private void uvModeMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap3Preview.Image);
+        }
+
+        #endregion
+
         #region Flatness Maps
 
         private void tileAverageHeightPreview_Click(object sender, EventArgs e)
@@ -2531,11 +3004,11 @@ namespace BZ2TerrainEditor
             viewer.Show();
         }
 
-        #endregion
+#endregion
 
-        #endregion
+#endregion
 
-        #endregion
+#endregion
 
         private void toolStripButton2_Click(object sender, EventArgs e)
         {

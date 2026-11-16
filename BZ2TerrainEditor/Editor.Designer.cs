@@ -135,6 +135,57 @@
             this.rotationMap3Import = new System.Windows.Forms.ToolStripButton();
             this.rotationMap3Export = new System.Windows.Forms.ToolStripButton();
             this.rotationMap0Preview = new System.Windows.Forms.PictureBox();
+            this.flipMapGroup = new System.Windows.Forms.GroupBox();
+            this.flipMap3Preview = new System.Windows.Forms.PictureBox();
+            this.flipMap2Preview = new System.Windows.Forms.PictureBox();
+            this.flipMap1Preview = new System.Windows.Forms.PictureBox();
+            this.flipMapToolbar = new System.Windows.Forms.ToolStrip();
+            this.flipMap0Import = new System.Windows.Forms.ToolStripButton();
+            this.flipMap0Export = new System.Windows.Forms.ToolStripButton();
+            this.flipMapSeparator1 = new System.Windows.Forms.ToolStripSeparator();
+            this.flipMap1Import = new System.Windows.Forms.ToolStripButton();
+            this.flipMap1Export = new System.Windows.Forms.ToolStripButton();
+            this.flipMapSeparator2 = new System.Windows.Forms.ToolStripSeparator();
+            this.flipMap2Import = new System.Windows.Forms.ToolStripButton();
+            this.flipMap2Export = new System.Windows.Forms.ToolStripButton();
+            this.flipMapSeparator3 = new System.Windows.Forms.ToolStripSeparator();
+            this.flipMap3Import = new System.Windows.Forms.ToolStripButton();
+            this.flipMap3Export = new System.Windows.Forms.ToolStripButton();
+            this.flipMap0Preview = new System.Windows.Forms.PictureBox();
+            this.scaleMapGroup = new System.Windows.Forms.GroupBox();
+            this.scaleMap3Preview = new System.Windows.Forms.PictureBox();
+            this.scaleMap2Preview = new System.Windows.Forms.PictureBox();
+            this.scaleMap1Preview = new System.Windows.Forms.PictureBox();
+            this.scaleMapToolbar = new System.Windows.Forms.ToolStrip();
+            this.scaleMap0Import = new System.Windows.Forms.ToolStripButton();
+            this.scaleMap0Export = new System.Windows.Forms.ToolStripButton();
+            this.scaleMapSeparator1 = new System.Windows.Forms.ToolStripSeparator();
+            this.scaleMap1Import = new System.Windows.Forms.ToolStripButton();
+            this.scaleMap1Export = new System.Windows.Forms.ToolStripButton();
+            this.scaleMapSeparator2 = new System.Windows.Forms.ToolStripSeparator();
+            this.scaleMap2Import = new System.Windows.Forms.ToolStripButton();
+            this.scaleMap2Export = new System.Windows.Forms.ToolStripButton();
+            this.scaleMapSeparator3 = new System.Windows.Forms.ToolStripSeparator();
+            this.scaleMap3Import = new System.Windows.Forms.ToolStripButton();
+            this.scaleMap3Export = new System.Windows.Forms.ToolStripButton();
+            this.scaleMap0Preview = new System.Windows.Forms.PictureBox();
+            this.uvModeMapGroup = new System.Windows.Forms.GroupBox();
+            this.uvModeMap3Preview = new System.Windows.Forms.PictureBox();
+            this.uvModeMap2Preview = new System.Windows.Forms.PictureBox();
+            this.uvModeMap1Preview = new System.Windows.Forms.PictureBox();
+            this.uvModeMapToolbar = new System.Windows.Forms.ToolStrip();
+            this.uvModeMap0Import = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMap0Export = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMapSeparator1 = new System.Windows.Forms.ToolStripSeparator();
+            this.uvModeMap1Import = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMap1Export = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMapSeparator2 = new System.Windows.Forms.ToolStripSeparator();
+            this.uvModeMap2Import = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMap2Export = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMapSeparator3 = new System.Windows.Forms.ToolStripSeparator();
+            this.uvModeMap3Import = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMap3Export = new System.Windows.Forms.ToolStripButton();
+            this.uvModeMap0Preview = new System.Windows.Forms.PictureBox();
             this.flatnessMapGroup = new System.Windows.Forms.GroupBox();
             this.tileFlatZoneIDs = new System.Windows.Forms.PictureBox();
             this.tileFlatZones = new System.Windows.Forms.PictureBox();
@@ -187,6 +238,24 @@
             ((System.ComponentModel.ISupportInitialize)(this.rotationMap1Preview)).BeginInit();
             this.rotationMapToolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.rotationMap0Preview)).BeginInit();
+            this.flipMapGroup.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap3Preview)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap2Preview)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap1Preview)).BeginInit();
+            this.flipMapToolbar.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap0Preview)).BeginInit();
+            this.scaleMapGroup.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap3Preview)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap2Preview)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap1Preview)).BeginInit();
+            this.scaleMapToolbar.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap0Preview)).BeginInit();
+            this.uvModeMapGroup.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap3Preview)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap2Preview)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap1Preview)).BeginInit();
+            this.uvModeMapToolbar.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap0Preview)).BeginInit();
             this.flatnessMapGroup.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.tileFlatZoneIDs)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.tileFlatZones)).BeginInit();
@@ -957,6 +1026,9 @@
             this.flowLayout.Controls.Add(this.alphaMap3Group);
             this.flowLayout.Controls.Add(this.tileMapGroup);
             this.flowLayout.Controls.Add(this.rotationMapGroup);
+            this.flowLayout.Controls.Add(this.flipMapGroup);
+            this.flowLayout.Controls.Add(this.scaleMapGroup);
+            this.flowLayout.Controls.Add(this.uvModeMapGroup);
             this.flowLayout.Enabled = false;
             this.flowLayout.Location = new System.Drawing.Point(12, 52);
             this.flowLayout.Name = "flowLayout";
@@ -1335,6 +1407,564 @@
             this.rotationMap0Preview.TabStop = false;
             this.rotationMap0Preview.Click += new System.EventHandler(this.rotationMap0Preview_Click);
             // 
+            // flipMapGroup
+            // 
+            this.flipMapGroup.Controls.Add(this.flipMap3Preview);
+            this.flipMapGroup.Controls.Add(this.flipMap2Preview);
+            this.flipMapGroup.Controls.Add(this.flipMap1Preview);
+            this.flipMapGroup.Controls.Add(this.flipMapToolbar);
+            this.flipMapGroup.Controls.Add(this.flipMap0Preview);
+            this.flipMapGroup.Location = new System.Drawing.Point(1211, 683);
+            this.flipMapGroup.Name = "flipMapGroup";
+            this.flipMapGroup.Size = new System.Drawing.Size(296, 334);
+            this.flipMapGroup.TabIndex = 14;
+            this.flipMapGroup.TabStop = false;
+            this.flipMapGroup.Text = "Flip Map";
+            // 
+            // flipMap3Preview
+            // 
+            this.flipMap3Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.flipMap3Preview.BackColor = System.Drawing.Color.Black;
+            this.flipMap3Preview.Location = new System.Drawing.Point(148, 186);
+            this.flipMap3Preview.Name = "flipMap3Preview";
+            this.flipMap3Preview.Size = new System.Drawing.Size(142, 142);
+            this.flipMap3Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.flipMap3Preview.TabIndex = 5;
+            this.flipMap3Preview.TabStop = false;
+            this.flipMap3Preview.Click += new System.EventHandler(this.flipMap3Preview_Click);
+            // 
+            // flipMap2Preview
+            // 
+            this.flipMap2Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.flipMap2Preview.BackColor = System.Drawing.Color.Black;
+            this.flipMap2Preview.Location = new System.Drawing.Point(6, 186);
+            this.flipMap2Preview.Name = "flipMap2Preview";
+            this.flipMap2Preview.Size = new System.Drawing.Size(142, 142);
+            this.flipMap2Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.flipMap2Preview.TabIndex = 4;
+            this.flipMap2Preview.TabStop = false;
+            this.flipMap2Preview.Click += new System.EventHandler(this.flipMap2Preview_Click);
+            // 
+            // flipMap1Preview
+            // 
+            this.flipMap1Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.flipMap1Preview.BackColor = System.Drawing.Color.Black;
+            this.flipMap1Preview.Location = new System.Drawing.Point(148, 44);
+            this.flipMap1Preview.Name = "flipMap1Preview";
+            this.flipMap1Preview.Size = new System.Drawing.Size(142, 142);
+            this.flipMap1Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.flipMap1Preview.TabIndex = 3;
+            this.flipMap1Preview.TabStop = false;
+            this.flipMap1Preview.Click += new System.EventHandler(this.flipMap1Preview_Click);
+            // 
+            // flipMapToolbar
+            // 
+            this.flipMapToolbar.GripStyle = System.Windows.Forms.ToolStripGripStyle.Hidden;
+            this.flipMapToolbar.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.flipMap0Import,
+            this.flipMap0Export,
+            this.flipMapSeparator1,
+            this.flipMap1Import,
+            this.flipMap1Export,
+            this.flipMapSeparator2,
+            this.flipMap2Import,
+            this.flipMap2Export,
+            this.flipMapSeparator3,
+            this.flipMap3Import,
+            this.flipMap3Export});
+            this.flipMapToolbar.Location = new System.Drawing.Point(3, 16);
+            this.flipMapToolbar.Name = "flipMapToolbar";
+            this.flipMapToolbar.Size = new System.Drawing.Size(290, 25);
+            this.flipMapToolbar.TabIndex = 2;
+            this.flipMapToolbar.Text = "toolStripFlip";
+            // 
+            // flipMap0Import
+            // 
+            this.flipMap0Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap0Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_0;
+            this.flipMap0Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap0Import.Name = "flipMap0Import";
+            this.flipMap0Import.Size = new System.Drawing.Size(23, 22);
+            this.flipMap0Import.Text = "Import Layer 0";
+            this.flipMap0Import.Click += new System.EventHandler(this.flipMap0Import_Click);
+            // 
+            // flipMap0Export
+            // 
+            this.flipMap0Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap0Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_0;
+            this.flipMap0Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap0Export.Name = "flipMap0Export";
+            this.flipMap0Export.Size = new System.Drawing.Size(23, 22);
+            this.flipMap0Export.Text = "Export Layer 0";
+            this.flipMap0Export.Click += new System.EventHandler(this.flipMap0Export_Click);
+            // 
+            // flipMapSeparator1
+            // 
+            this.flipMapSeparator1.Name = "flipMapSeparator1";
+            this.flipMapSeparator1.Size = new System.Drawing.Size(6, 25);
+            // 
+            // flipMap1Import
+            // 
+            this.flipMap1Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap1Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_1;
+            this.flipMap1Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap1Import.Name = "flipMap1Import";
+            this.flipMap1Import.Size = new System.Drawing.Size(23, 22);
+            this.flipMap1Import.Text = "Import Layer 1";
+            this.flipMap1Import.Click += new System.EventHandler(this.flipMap1Import_Click);
+            // 
+            // flipMap1Export
+            // 
+            this.flipMap1Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap1Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_1;
+            this.flipMap1Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap1Export.Name = "flipMap1Export";
+            this.flipMap1Export.Size = new System.Drawing.Size(23, 22);
+            this.flipMap1Export.Text = "Export Layer 1";
+            this.flipMap1Export.Click += new System.EventHandler(this.flipMap1Export_Click);
+            // 
+            // flipMapSeparator2
+            // 
+            this.flipMapSeparator2.Name = "flipMapSeparator2";
+            this.flipMapSeparator2.Size = new System.Drawing.Size(6, 25);
+            // 
+            // flipMap2Import
+            // 
+            this.flipMap2Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap2Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_2;
+            this.flipMap2Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap2Import.Name = "flipMap2Import";
+            this.flipMap2Import.Size = new System.Drawing.Size(23, 22);
+            this.flipMap2Import.Text = "Import Layer 2";
+            this.flipMap2Import.Click += new System.EventHandler(this.flipMap2Import_Click);
+            // 
+            // flipMap2Export
+            // 
+            this.flipMap2Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap2Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_2;
+            this.flipMap2Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap2Export.Name = "flipMap2Export";
+            this.flipMap2Export.Size = new System.Drawing.Size(23, 22);
+            this.flipMap2Export.Text = "Export Layer 2";
+            this.flipMap2Export.Click += new System.EventHandler(this.flipMap2Export_Click);
+            // 
+            // flipMapSeparator3
+            // 
+            this.flipMapSeparator3.Name = "flipMapSeparator3";
+            this.flipMapSeparator3.Size = new System.Drawing.Size(6, 25);
+            // 
+            // flipMap3Import
+            // 
+            this.flipMap3Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap3Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_3;
+            this.flipMap3Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap3Import.Name = "flipMap3Import";
+            this.flipMap3Import.Size = new System.Drawing.Size(23, 22);
+            this.flipMap3Import.Text = "Import Layer 3";
+            this.flipMap3Import.Click += new System.EventHandler(this.flipMap3Import_Click);
+            // 
+            // flipMap3Export
+            // 
+            this.flipMap3Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.flipMap3Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_3;
+            this.flipMap3Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.flipMap3Export.Name = "flipMap3Export";
+            this.flipMap3Export.Size = new System.Drawing.Size(23, 22);
+            this.flipMap3Export.Text = "Export Layer 3";
+            this.flipMap3Export.Click += new System.EventHandler(this.flipMap3Export_Click);
+            // 
+            // flipMap0Preview
+            // 
+            this.flipMap0Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.flipMap0Preview.BackColor = System.Drawing.Color.Black;
+            this.flipMap0Preview.Location = new System.Drawing.Point(6, 44);
+            this.flipMap0Preview.Name = "flipMap0Preview";
+            this.flipMap0Preview.Size = new System.Drawing.Size(142, 142);
+            this.flipMap0Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.flipMap0Preview.TabIndex = 1;
+            this.flipMap0Preview.TabStop = false;
+            this.flipMap0Preview.Click += new System.EventHandler(this.flipMap0Preview_Click);
+            // 
+            // scaleMapGroup
+            // 
+            this.scaleMapGroup.Controls.Add(this.scaleMap3Preview);
+            this.scaleMapGroup.Controls.Add(this.scaleMap2Preview);
+            this.scaleMapGroup.Controls.Add(this.scaleMap1Preview);
+            this.scaleMapGroup.Controls.Add(this.scaleMapToolbar);
+            this.scaleMapGroup.Controls.Add(this.scaleMap0Preview);
+            this.scaleMapGroup.Location = new System.Drawing.Point(1211, 1023);
+            this.scaleMapGroup.Name = "scaleMapGroup";
+            this.scaleMapGroup.Size = new System.Drawing.Size(296, 334);
+            this.scaleMapGroup.TabIndex = 15;
+            this.scaleMapGroup.TabStop = false;
+            this.scaleMapGroup.Text = "Scale Map";
+            // 
+            // scaleMap3Preview
+            // 
+            this.scaleMap3Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.scaleMap3Preview.BackColor = System.Drawing.Color.Black;
+            this.scaleMap3Preview.Location = new System.Drawing.Point(148, 186);
+            this.scaleMap3Preview.Name = "scaleMap3Preview";
+            this.scaleMap3Preview.Size = new System.Drawing.Size(142, 142);
+            this.scaleMap3Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.scaleMap3Preview.TabIndex = 5;
+            this.scaleMap3Preview.TabStop = false;
+            this.scaleMap3Preview.Click += new System.EventHandler(this.scaleMap3Preview_Click);
+            // 
+            // scaleMap2Preview
+            // 
+            this.scaleMap2Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.scaleMap2Preview.BackColor = System.Drawing.Color.Black;
+            this.scaleMap2Preview.Location = new System.Drawing.Point(6, 186);
+            this.scaleMap2Preview.Name = "scaleMap2Preview";
+            this.scaleMap2Preview.Size = new System.Drawing.Size(142, 142);
+            this.scaleMap2Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.scaleMap2Preview.TabIndex = 4;
+            this.scaleMap2Preview.TabStop = false;
+            this.scaleMap2Preview.Click += new System.EventHandler(this.scaleMap2Preview_Click);
+            // 
+            // scaleMap1Preview
+            // 
+            this.scaleMap1Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.scaleMap1Preview.BackColor = System.Drawing.Color.Black;
+            this.scaleMap1Preview.Location = new System.Drawing.Point(148, 44);
+            this.scaleMap1Preview.Name = "scaleMap1Preview";
+            this.scaleMap1Preview.Size = new System.Drawing.Size(142, 142);
+            this.scaleMap1Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.scaleMap1Preview.TabIndex = 3;
+            this.scaleMap1Preview.TabStop = false;
+            this.scaleMap1Preview.Click += new System.EventHandler(this.scaleMap1Preview_Click);
+            // 
+            // scaleMapToolbar
+            // 
+            this.scaleMapToolbar.GripStyle = System.Windows.Forms.ToolStripGripStyle.Hidden;
+            this.scaleMapToolbar.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.scaleMap0Import,
+            this.scaleMap0Export,
+            this.scaleMapSeparator1,
+            this.scaleMap1Import,
+            this.scaleMap1Export,
+            this.scaleMapSeparator2,
+            this.scaleMap2Import,
+            this.scaleMap2Export,
+            this.scaleMapSeparator3,
+            this.scaleMap3Import,
+            this.scaleMap3Export});
+            this.scaleMapToolbar.Location = new System.Drawing.Point(3, 16);
+            this.scaleMapToolbar.Name = "scaleMapToolbar";
+            this.scaleMapToolbar.Size = new System.Drawing.Size(290, 25);
+            this.scaleMapToolbar.TabIndex = 2;
+            this.scaleMapToolbar.Text = "toolStripScale";
+            // 
+            // scaleMap0Import
+            // 
+            this.scaleMap0Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap0Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_0;
+            this.scaleMap0Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap0Import.Name = "scaleMap0Import";
+            this.scaleMap0Import.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap0Import.Text = "Import Layer 0";
+            this.scaleMap0Import.Click += new System.EventHandler(this.scaleMap0Import_Click);
+            // 
+            // scaleMap0Export
+            // 
+            this.scaleMap0Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap0Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_0;
+            this.scaleMap0Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap0Export.Name = "scaleMap0Export";
+            this.scaleMap0Export.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap0Export.Text = "Export Layer 0";
+            this.scaleMap0Export.Click += new System.EventHandler(this.scaleMap0Export_Click);
+            // 
+            // scaleMapSeparator1
+            // 
+            this.scaleMapSeparator1.Name = "scaleMapSeparator1";
+            this.scaleMapSeparator1.Size = new System.Drawing.Size(6, 25);
+            // 
+            // scaleMap1Import
+            // 
+            this.scaleMap1Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap1Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_1;
+            this.scaleMap1Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap1Import.Name = "scaleMap1Import";
+            this.scaleMap1Import.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap1Import.Text = "Import Layer 1";
+            this.scaleMap1Import.Click += new System.EventHandler(this.scaleMap1Import_Click);
+            // 
+            // scaleMap1Export
+            // 
+            this.scaleMap1Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap1Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_1;
+            this.scaleMap1Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap1Export.Name = "scaleMap1Export";
+            this.scaleMap1Export.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap1Export.Text = "Export Layer 1";
+            this.scaleMap1Export.Click += new System.EventHandler(this.scaleMap1Export_Click);
+            // 
+            // scaleMapSeparator2
+            // 
+            this.scaleMapSeparator2.Name = "scaleMapSeparator2";
+            this.scaleMapSeparator2.Size = new System.Drawing.Size(6, 25);
+            // 
+            // scaleMap2Import
+            // 
+            this.scaleMap2Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap2Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_2;
+            this.scaleMap2Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap2Import.Name = "scaleMap2Import";
+            this.scaleMap2Import.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap2Import.Text = "Import Layer 2";
+            this.scaleMap2Import.Click += new System.EventHandler(this.scaleMap2Import_Click);
+            // 
+            // scaleMap2Export
+            // 
+            this.scaleMap2Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap2Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_2;
+            this.scaleMap2Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap2Export.Name = "scaleMap2Export";
+            this.scaleMap2Export.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap2Export.Text = "Export Layer 2";
+            this.scaleMap2Export.Click += new System.EventHandler(this.scaleMap2Export_Click);
+            // 
+            // scaleMapSeparator3
+            // 
+            this.scaleMapSeparator3.Name = "scaleMapSeparator3";
+            this.scaleMapSeparator3.Size = new System.Drawing.Size(6, 25);
+            // 
+            // scaleMap3Import
+            // 
+            this.scaleMap3Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap3Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_3;
+            this.scaleMap3Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap3Import.Name = "scaleMap3Import";
+            this.scaleMap3Import.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap3Import.Text = "Import Layer 3";
+            this.scaleMap3Import.Click += new System.EventHandler(this.scaleMap3Import_Click);
+            // 
+            // scaleMap3Export
+            // 
+            this.scaleMap3Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.scaleMap3Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_3;
+            this.scaleMap3Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.scaleMap3Export.Name = "scaleMap3Export";
+            this.scaleMap3Export.Size = new System.Drawing.Size(23, 22);
+            this.scaleMap3Export.Text = "Export Layer 3";
+            this.scaleMap3Export.Click += new System.EventHandler(this.scaleMap3Export_Click);
+            // 
+            // scaleMap0Preview
+            // 
+            this.scaleMap0Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.scaleMap0Preview.BackColor = System.Drawing.Color.Black;
+            this.scaleMap0Preview.Location = new System.Drawing.Point(6, 44);
+            this.scaleMap0Preview.Name = "scaleMap0Preview";
+            this.scaleMap0Preview.Size = new System.Drawing.Size(142, 142);
+            this.scaleMap0Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.scaleMap0Preview.TabIndex = 1;
+            this.scaleMap0Preview.TabStop = false;
+            this.scaleMap0Preview.Click += new System.EventHandler(this.scaleMap0Preview_Click);
+            // 
+            // uvModeMapGroup
+            // 
+            this.uvModeMapGroup.Controls.Add(this.uvModeMap3Preview);
+            this.uvModeMapGroup.Controls.Add(this.uvModeMap2Preview);
+            this.uvModeMapGroup.Controls.Add(this.uvModeMap1Preview);
+            this.uvModeMapGroup.Controls.Add(this.uvModeMapToolbar);
+            this.uvModeMapGroup.Controls.Add(this.uvModeMap0Preview);
+            this.uvModeMapGroup.Location = new System.Drawing.Point(1211, 1363);
+            this.uvModeMapGroup.Name = "uvModeMapGroup";
+            this.uvModeMapGroup.Size = new System.Drawing.Size(296, 334);
+            this.uvModeMapGroup.TabIndex = 16;
+            this.uvModeMapGroup.TabStop = false;
+            this.uvModeMapGroup.Text = "UV Mode Map";
+            // 
+            // uvModeMap3Preview
+            // 
+            this.uvModeMap3Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.uvModeMap3Preview.BackColor = System.Drawing.Color.Black;
+            this.uvModeMap3Preview.Location = new System.Drawing.Point(148, 186);
+            this.uvModeMap3Preview.Name = "uvModeMap3Preview";
+            this.uvModeMap3Preview.Size = new System.Drawing.Size(142, 142);
+            this.uvModeMap3Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.uvModeMap3Preview.TabIndex = 5;
+            this.uvModeMap3Preview.TabStop = false;
+            this.uvModeMap3Preview.Click += new System.EventHandler(this.uvModeMap3Preview_Click);
+            // 
+            // uvModeMap2Preview
+            // 
+            this.uvModeMap2Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.uvModeMap2Preview.BackColor = System.Drawing.Color.Black;
+            this.uvModeMap2Preview.Location = new System.Drawing.Point(6, 186);
+            this.uvModeMap2Preview.Name = "uvModeMap2Preview";
+            this.uvModeMap2Preview.Size = new System.Drawing.Size(142, 142);
+            this.uvModeMap2Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.uvModeMap2Preview.TabIndex = 4;
+            this.uvModeMap2Preview.TabStop = false;
+            this.uvModeMap2Preview.Click += new System.EventHandler(this.uvModeMap2Preview_Click);
+            // 
+            // uvModeMap1Preview
+            // 
+            this.uvModeMap1Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.uvModeMap1Preview.BackColor = System.Drawing.Color.Black;
+            this.uvModeMap1Preview.Location = new System.Drawing.Point(148, 44);
+            this.uvModeMap1Preview.Name = "uvModeMap1Preview";
+            this.uvModeMap1Preview.Size = new System.Drawing.Size(142, 142);
+            this.uvModeMap1Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.uvModeMap1Preview.TabIndex = 3;
+            this.uvModeMap1Preview.TabStop = false;
+            this.uvModeMap1Preview.Click += new System.EventHandler(this.uvModeMap1Preview_Click);
+            // 
+            // uvModeMapToolbar
+            // 
+            this.uvModeMapToolbar.GripStyle = System.Windows.Forms.ToolStripGripStyle.Hidden;
+            this.uvModeMapToolbar.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.uvModeMap0Import,
+            this.uvModeMap0Export,
+            this.uvModeMapSeparator1,
+            this.uvModeMap1Import,
+            this.uvModeMap1Export,
+            this.uvModeMapSeparator2,
+            this.uvModeMap2Import,
+            this.uvModeMap2Export,
+            this.uvModeMapSeparator3,
+            this.uvModeMap3Import,
+            this.uvModeMap3Export});
+            this.uvModeMapToolbar.Location = new System.Drawing.Point(3, 16);
+            this.uvModeMapToolbar.Name = "uvModeMapToolbar";
+            this.uvModeMapToolbar.Size = new System.Drawing.Size(290, 25);
+            this.uvModeMapToolbar.TabIndex = 2;
+            this.uvModeMapToolbar.Text = "toolStripUVMode";
+            // 
+            // uvModeMap0Import
+            // 
+            this.uvModeMap0Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap0Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_0;
+            this.uvModeMap0Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap0Import.Name = "uvModeMap0Import";
+            this.uvModeMap0Import.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap0Import.Text = "Import Layer 0";
+            this.uvModeMap0Import.Click += new System.EventHandler(this.uvModeMap0Import_Click);
+            // 
+            // uvModeMap0Export
+            // 
+            this.uvModeMap0Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap0Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_0;
+            this.uvModeMap0Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap0Export.Name = "uvModeMap0Export";
+            this.uvModeMap0Export.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap0Export.Text = "Export Layer 0";
+            this.uvModeMap0Export.Click += new System.EventHandler(this.uvModeMap0Export_Click);
+            // 
+            // uvModeMapSeparator1
+            // 
+            this.uvModeMapSeparator1.Name = "uvModeMapSeparator1";
+            this.uvModeMapSeparator1.Size = new System.Drawing.Size(6, 25);
+            // 
+            // uvModeMap1Import
+            // 
+            this.uvModeMap1Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap1Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_1;
+            this.uvModeMap1Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap1Import.Name = "uvModeMap1Import";
+            this.uvModeMap1Import.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap1Import.Text = "Import Layer 1";
+            this.uvModeMap1Import.Click += new System.EventHandler(this.uvModeMap1Import_Click);
+            // 
+            // uvModeMap1Export
+            // 
+            this.uvModeMap1Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap1Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_1;
+            this.uvModeMap1Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap1Export.Name = "uvModeMap1Export";
+            this.uvModeMap1Export.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap1Export.Text = "Export Layer 1";
+            this.uvModeMap1Export.Click += new System.EventHandler(this.uvModeMap1Export_Click);
+            // 
+            // uvModeMapSeparator2
+            // 
+            this.uvModeMapSeparator2.Name = "uvModeMapSeparator2";
+            this.uvModeMapSeparator2.Size = new System.Drawing.Size(6, 25);
+            // 
+            // uvModeMap2Import
+            // 
+            this.uvModeMap2Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap2Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_2;
+            this.uvModeMap2Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap2Import.Name = "uvModeMap2Import";
+            this.uvModeMap2Import.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap2Import.Text = "Import Layer 2";
+            this.uvModeMap2Import.Click += new System.EventHandler(this.uvModeMap2Import_Click);
+            // 
+            // uvModeMap2Export
+            // 
+            this.uvModeMap2Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap2Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_2;
+            this.uvModeMap2Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap2Export.Name = "uvModeMap2Export";
+            this.uvModeMap2Export.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap2Export.Text = "Export Layer 2";
+            this.uvModeMap2Export.Click += new System.EventHandler(this.uvModeMap2Export_Click);
+            // 
+            // uvModeMapSeparator3
+            // 
+            this.uvModeMapSeparator3.Name = "uvModeMapSeparator3";
+            this.uvModeMapSeparator3.Size = new System.Drawing.Size(6, 25);
+            // 
+            // uvModeMap3Import
+            // 
+            this.uvModeMap3Import.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap3Import.Image = global::BZ2TerrainEditor.Properties.Resources.document_import_3;
+            this.uvModeMap3Import.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap3Import.Name = "uvModeMap3Import";
+            this.uvModeMap3Import.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap3Import.Text = "Import Layer 3";
+            this.uvModeMap3Import.Click += new System.EventHandler(this.uvModeMap3Import_Click);
+            // 
+            // uvModeMap3Export
+            // 
+            this.uvModeMap3Export.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
+            this.uvModeMap3Export.Image = global::BZ2TerrainEditor.Properties.Resources.document_export_3;
+            this.uvModeMap3Export.ImageTransparentColor = System.Drawing.Color.Magenta;
+            this.uvModeMap3Export.Name = "uvModeMap3Export";
+            this.uvModeMap3Export.Size = new System.Drawing.Size(23, 22);
+            this.uvModeMap3Export.Text = "Export Layer 3";
+            this.uvModeMap3Export.Click += new System.EventHandler(this.uvModeMap3Export_Click);
+            // 
+            // uvModeMap0Preview
+            // 
+            this.uvModeMap0Preview.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.uvModeMap0Preview.BackColor = System.Drawing.Color.Black;
+            this.uvModeMap0Preview.Location = new System.Drawing.Point(6, 44);
+            this.uvModeMap0Preview.Name = "uvModeMap0Preview";
+            this.uvModeMap0Preview.Size = new System.Drawing.Size(142, 142);
+            this.uvModeMap0Preview.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.uvModeMap0Preview.TabIndex = 1;
+            this.uvModeMap0Preview.TabStop = false;
+            this.uvModeMap0Preview.Click += new System.EventHandler(this.uvModeMap0Preview_Click);
+            // 
             // flatnessMapGroup
             // 
             this.flatnessMapGroup.Controls.Add(this.tileFlatZoneIDs);
@@ -1566,6 +2196,30 @@
             this.rotationMapToolbar.ResumeLayout(false);
             this.rotationMapToolbar.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.rotationMap0Preview)).EndInit();
+            this.flipMapGroup.ResumeLayout(false);
+            this.flipMapGroup.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap3Preview)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap2Preview)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap1Preview)).EndInit();
+            this.flipMapToolbar.ResumeLayout(false);
+            this.flipMapToolbar.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.flipMap0Preview)).EndInit();
+            this.scaleMapGroup.ResumeLayout(false);
+            this.scaleMapGroup.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap3Preview)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap2Preview)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap1Preview)).EndInit();
+            this.scaleMapToolbar.ResumeLayout(false);
+            this.scaleMapToolbar.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.scaleMap0Preview)).EndInit();
+            this.uvModeMapGroup.ResumeLayout(false);
+            this.uvModeMapGroup.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap3Preview)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap2Preview)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap1Preview)).EndInit();
+            this.uvModeMapToolbar.ResumeLayout(false);
+            this.uvModeMapToolbar.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.uvModeMap0Preview)).EndInit();
             this.flatnessMapGroup.ResumeLayout(false);
             this.flatnessMapGroup.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.tileFlatZoneIDs)).EndInit();
@@ -1681,6 +2335,57 @@
         private System.Windows.Forms.ToolStripSeparator rotationMapSeparator3;
         private System.Windows.Forms.ToolStripButton rotationMap3Import;
         private System.Windows.Forms.ToolStripButton rotationMap3Export;
+        private System.Windows.Forms.GroupBox flipMapGroup;
+        private System.Windows.Forms.PictureBox flipMap3Preview;
+        private System.Windows.Forms.PictureBox flipMap2Preview;
+        private System.Windows.Forms.PictureBox flipMap1Preview;
+        private System.Windows.Forms.PictureBox flipMap0Preview;
+        private System.Windows.Forms.ToolStrip flipMapToolbar;
+        private System.Windows.Forms.ToolStripButton flipMap0Import;
+        private System.Windows.Forms.ToolStripButton flipMap0Export;
+        private System.Windows.Forms.ToolStripSeparator flipMapSeparator1;
+        private System.Windows.Forms.ToolStripButton flipMap1Import;
+        private System.Windows.Forms.ToolStripButton flipMap1Export;
+        private System.Windows.Forms.ToolStripSeparator flipMapSeparator2;
+        private System.Windows.Forms.ToolStripButton flipMap2Import;
+        private System.Windows.Forms.ToolStripButton flipMap2Export;
+        private System.Windows.Forms.ToolStripSeparator flipMapSeparator3;
+        private System.Windows.Forms.ToolStripButton flipMap3Import;
+        private System.Windows.Forms.ToolStripButton flipMap3Export;
+        private System.Windows.Forms.GroupBox scaleMapGroup;
+        private System.Windows.Forms.PictureBox scaleMap3Preview;
+        private System.Windows.Forms.PictureBox scaleMap2Preview;
+        private System.Windows.Forms.PictureBox scaleMap1Preview;
+        private System.Windows.Forms.PictureBox scaleMap0Preview;
+        private System.Windows.Forms.ToolStrip scaleMapToolbar;
+        private System.Windows.Forms.ToolStripButton scaleMap0Import;
+        private System.Windows.Forms.ToolStripButton scaleMap0Export;
+        private System.Windows.Forms.ToolStripSeparator scaleMapSeparator1;
+        private System.Windows.Forms.ToolStripButton scaleMap1Import;
+        private System.Windows.Forms.ToolStripButton scaleMap1Export;
+        private System.Windows.Forms.ToolStripSeparator scaleMapSeparator2;
+        private System.Windows.Forms.ToolStripButton scaleMap2Import;
+        private System.Windows.Forms.ToolStripButton scaleMap2Export;
+        private System.Windows.Forms.ToolStripSeparator scaleMapSeparator3;
+        private System.Windows.Forms.ToolStripButton scaleMap3Import;
+        private System.Windows.Forms.ToolStripButton scaleMap3Export;
+        private System.Windows.Forms.GroupBox uvModeMapGroup;
+        private System.Windows.Forms.PictureBox uvModeMap3Preview;
+        private System.Windows.Forms.PictureBox uvModeMap2Preview;
+        private System.Windows.Forms.PictureBox uvModeMap1Preview;
+        private System.Windows.Forms.PictureBox uvModeMap0Preview;
+        private System.Windows.Forms.ToolStrip uvModeMapToolbar;
+        private System.Windows.Forms.ToolStripButton uvModeMap0Import;
+        private System.Windows.Forms.ToolStripButton uvModeMap0Export;
+        private System.Windows.Forms.ToolStripSeparator uvModeMapSeparator1;
+        private System.Windows.Forms.ToolStripButton uvModeMap1Import;
+        private System.Windows.Forms.ToolStripButton uvModeMap1Export;
+        private System.Windows.Forms.ToolStripSeparator uvModeMapSeparator2;
+        private System.Windows.Forms.ToolStripButton uvModeMap2Import;
+        private System.Windows.Forms.ToolStripButton uvModeMap2Export;
+        private System.Windows.Forms.ToolStripSeparator uvModeMapSeparator3;
+        private System.Windows.Forms.ToolStripButton uvModeMap3Import;
+        private System.Windows.Forms.ToolStripButton uvModeMap3Export;
         private System.Windows.Forms.ToolStripButton heightMapTranslate;
 		private System.Windows.Forms.ToolStripButton heightMapOverlayCheck;
 		private System.Windows.Forms.PictureBox heightMapOverlay;

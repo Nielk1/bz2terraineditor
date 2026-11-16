@@ -82,14 +82,18 @@ namespace BZ2TerrainEditor
 		/// </summary>
 		public readonly uint[,] InfoMap;
 
+        public const int TILE_LAYERS = 4;
+
         /// <summary>
-		/// Cluster tile rotation (V6+).
-		/// Bits 0-1: Rotation for layer 0.
-		/// Bits 2-3: Rotation for layer 1.
-		/// Bits 4-5: Rotation for layer 2.
-		/// Bits 6-7: Rotation for layer 3.
+		/// Cluster layer configuration (V6+), 4 bytes per cluster (one byte per tile layer: 0..3).
+		/// Byte layout: MMRRRTTT
+		/// MM (bits 7-6): UV mode (0..3)
+		/// RRR (bits 5-3): Transform:
+		///   Bit 5: Flip (0 or 1)
+		///   Bits 4-3: Rotation (0..3 -> 0, 90, 180, 270 deg)
+		/// TTT (bits 2-0): Feature / Scale (0..7)
 		/// </summary>
-		public readonly byte[,] RotationMap;
+		public readonly byte[,,] LayerConfig;
 
         private short heightMapMin;
         private short heightMapMax;
@@ -174,7 +178,7 @@ namespace BZ2TerrainEditor
 			this.AlphaMap3 = new byte[width, height];
 			this.CellMap = new CellType[width, height];
 			this.InfoMap = new uint[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
-            this.RotationMap = new byte[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
+            this.LayerConfig = new byte[TILE_LAYERS, width / CLUSTER_SIZE, height / CLUSTER_SIZE];
             this.TileAverageHeight = new float[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
             this.TileFlatness = new float[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
 
@@ -672,7 +676,10 @@ namespace BZ2TerrainEditor
 
                     if (Version >= 6)
                     {
-                        writer.Write(this.RotationMap[x / CLUSTER_SIZE, y / CLUSTER_SIZE]);
+                        for (int l = 0; l < TILE_LAYERS; l++)
+                        {
+                            writer.Write(this.LayerConfig[l, x / CLUSTER_SIZE, y / CLUSTER_SIZE]);
+                        }
                     }
 
                     // ???
@@ -714,7 +721,10 @@ namespace BZ2TerrainEditor
 				for (int x = 0; x < this.Width / CLUSTER_SIZE; x++)
 				{
 					this.InfoMap[x, y] = 0;
-                    this.RotationMap[x, y] = 0;
+                    for (int l = 0; l < TILE_LAYERS; l++)
+                    {
+                        this.LayerConfig[l, x, y] = 0;
+                    }
                 }
 			}
 
@@ -1027,7 +1037,10 @@ namespace BZ2TerrainEditor
                     // rotation map
                     if (version >= 6)
                     {
-                        terrain.RotationMap[x / CLUSTER_SIZE, y / CLUSTER_SIZE] = reader.ReadByte();
+                        for (int l = 0; l < TILE_LAYERS; l++)
+                        {
+                            terrain.LayerConfig[l, x / CLUSTER_SIZE, y / CLUSTER_SIZE] = reader.ReadByte();
+                        }
                     }
 
                     // ???
@@ -1117,6 +1130,65 @@ namespace BZ2TerrainEditor
 
             this.UpdateMinMax();
         }
+
+        #region Tile Layer Config Accessors
+
+        public int GetTileTransform(int layer, int x, int y)
+        {
+            return (this.LayerConfig[layer, x, y] >> 3) & 0x7;
+        }
+
+        public void SetTileTransform(int layer, int x, int y, int rrr)
+        {
+            byte cur = this.LayerConfig[layer, x, y];
+            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x38) | ((rrr & 0x7) << 3));
+        }
+
+        public int GetTileRotation(int layer, int x, int y)
+        {
+            return (this.LayerConfig[layer, x, y] >> 3) & 0x3;
+        }
+
+        public void SetTileRotation(int layer, int x, int y, int rot)
+        {
+            byte cur = this.LayerConfig[layer, x, y];
+            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x18) | ((rot & 0x3) << 3));
+        }
+
+        public int GetTileFlip(int layer, int x, int y)
+        {
+            return (this.LayerConfig[layer, x, y] >> 5) & 0x1;
+        }
+
+        public void SetTileFlip(int layer, int x, int y, int flip)
+        {
+            byte cur = this.LayerConfig[layer, x, y];
+            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x20) | ((flip & 0x1) << 5));
+        }
+
+        public int GetTileUVMode(int layer, int x, int y)
+        {
+            return (this.LayerConfig[layer, x, y] >> 6) & 0x3;
+        }
+
+        public void SetTileUVMode(int layer, int x, int y, int mode)
+        {
+            byte cur = this.LayerConfig[layer, x, y];
+            this.LayerConfig[layer, x, y] = (byte)((cur & ~0xC0) | ((mode & 0x3) << 6));
+        }
+
+        public int GetTileScale(int layer, int x, int y)
+        {
+            return this.LayerConfig[layer, x, y] & 0x7;
+        }
+
+        public void SetTileScale(int layer, int x, int y, int val)
+        {
+            byte cur = this.LayerConfig[layer, x, y];
+            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x07) | (val & 0x7));
+        }
+
+        #endregion
 
         public void SetPan(short GridMinX, short GridMinZ)
         {
