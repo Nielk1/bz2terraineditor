@@ -1,13 +1,17 @@
 ﻿using System;
 using System.IO;
+using System.Threading.Tasks;
+using Bz2TerFile;
 
 namespace BZ2TerrainEditor
 {
-	/// <summary>
-	/// Represents a BattleZone II terrain.
-	/// </summary>
-	public class Terrain
-	{
+    /// <summary>
+    /// Represents a BattleZone II terrain. Delegates file I/O to BZMapTools (TerFileBase)
+    /// while maintaining the [x, y] indexing convention expected by the Editor UI.
+    /// Thread-safe: use <see cref="LockObject"/> for external synchronization.
+    /// </summary>
+    public class Terrain
+    {
         public readonly int CLUSTER_SIZE;
 
         #region Fields
@@ -22,1181 +26,526 @@ namespace BZ2TerrainEditor
 
         public readonly UInt32 Version;
 
-        /// <summary>
-        /// The width of the terrain.
-        /// </summary>
-        //public readonly int Width;
-        /// <summary>
-        /// The height of the terrain.
-        /// </summary>
-        //public readonly int Height;
-
-        /// <summary>
-        /// The height map.
-        /// </summary>
         public readonly short[,] HeightMap;
         public readonly float[,] HeightMapFloat;
-
-        /// <summary>
-        /// The RGB color map.
-        /// </summary>
         public readonly RGB[,] ColorMap;
-
-		/// <summary>
-		/// The normal map.
-		/// </summary>
-		public readonly byte[,] NormalMap;
-
-		/// <summary>
-		/// The alpha map for layer 1.
-		/// </summary>
-		public readonly byte[,] AlphaMap1;
-
-		/// <summary>
-		/// The alpha map for layer 2.
-		/// </summary>
-		public readonly byte[,] AlphaMap2;
-
-		/// <summary>
-		/// The alpha map for layer 3.
-		/// </summary>
-		public readonly byte[,] AlphaMap3;
-
-		/// <summary>
-		/// The cliff map?
-		/// </summary>
-		public readonly CellType[,] CellMap;
-
-		/// <summary>
-		/// Cluster info.
-		/// Bits 0-3:   Tile index for layer 0.
-		/// Bits 4-7:   Tile index for layer 1.
-		/// Bits 8-11:  Tile index for layer 2.
-		/// Bits 12-15: Tile index for layer 3.
-		/// Bit 16:     Cluster Visibility for layer 0.
-		/// Bit 17:     Cluster Visibility for layer 1.
-		/// Bit 18:     Cluster Visibility for layer 2.
-		/// Bit 19:     Cluster Visibility for layer 3.
-		/// Bits 20-23: Cluster owner team.
-		/// Bits 24-25: Cluster build type.
-		/// </summary>
-		public readonly uint[,] InfoMap;
-
+        public readonly byte[,] NormalMap;
+        public readonly byte[,] AlphaMap1;
+        public readonly byte[,] AlphaMap2;
+        public readonly byte[,] AlphaMap3;
+        public readonly CellType[,] CellMap;
+        public readonly uint[,] InfoMap;
         public const int TILE_LAYERS = 4;
-
-        /// <summary>
-		/// Cluster layer configuration (V6+), 4 bytes per cluster (one byte per tile layer: 0..3).
-		/// Byte layout: MMRRRTTT
-		/// MM (bits 7-6): UV mode (0..3)
-		/// RRR (bits 5-3): Transform:
-		///   Bit 5: Flip (0 or 1)
-		///   Bits 4-3: Rotation (0..3 -> 0, 90, 180, 270 deg)
-		/// TTT (bits 2-0): Feature / Scale (0..7)
-		/// </summary>
-		public readonly byte[,,] LayerConfig;
+        public readonly byte[,,] LayerConfig;
 
         private short heightMapMin;
         private short heightMapMax;
-
-        private Single heightMapFloatMin;
-        private Single heightMapFloatMax;
-
+        private float heightMapFloatMin;
+        private float heightMapFloatMax;
         public readonly float[,] TileAverageHeight;
         public readonly float[,] TileFlatness;
-        //private Single tileFlatnessMapMin;
-        private Single tileFlatnessMapMax;
+        private float tileFlatnessMapMax;
+
+        /// <summary>Thread safety lock for terrain data access.</summary>
+        public readonly object LockObject = new object();
 
         #endregion
 
         #region Properties
 
-        public short HeightMapMin
-		{
-			get { return this.heightMapMin; }	
-		}
-
-		public short HeightMapMax
-		{
-			get { return this.heightMapMax; }
-		}
-
-        public Single HeightMapFloatMin
-        {
-            get { return this.heightMapFloatMin; }
-        }
-
-        public Single HeightMapFloatMax
-        {
-            get { return this.heightMapFloatMax; }
-        }
-        //public Single TileFlatnessMapMin
-        //{
-        //    get { return this.tileFlatnessMapMin; }
-        //}
-
-        public Single TileFlatnessMapMax
-        {
-            get { return this.tileFlatnessMapMax; }
-        }
+        public short HeightMapMin => heightMapMin;
+        public short HeightMapMax => heightMapMax;
+        public float HeightMapFloatMin => heightMapFloatMin;
+        public float HeightMapFloatMax => heightMapFloatMax;
+        public float TileFlatnessMapMax => tileFlatnessMapMax;
 
         #endregion
 
         #region Constructors
 
-        /// <summary>
-        /// Creates a new Terrain.
-        /// </summary>
         public Terrain(UInt32 version, Int16 gridMinX, Int16 gridMinZ, Int16 gridMaxX, Int16 gridMaxZ)
-		{
+        {
             this.Version = version;
-
-            if (version < 4) CLUSTER_SIZE = 4;
-            if (version >= 4) CLUSTER_SIZE = 16;
-
-            int width = gridMaxX - gridMinX;
-            int height = gridMaxZ - gridMinZ;
-            
-            if (width % CLUSTER_SIZE != 0) throw new ArgumentException($"Width must be a multiple of {CLUSTER_SIZE}.", "width");
-            if (height % CLUSTER_SIZE != 0) throw new ArgumentException($"Height must be a multiple of {CLUSTER_SIZE}.", "height");
-
             this.GridMinX = gridMinX;
             this.GridMinZ = gridMinZ;
             this.GridMaxX = gridMaxX;
             this.GridMaxZ = gridMaxZ;
-            if (Version < 4)
-            {
-                this.HeightMap = new short[width, height];
-            }
-            else
-            {
-                this.HeightMapFloat = new Single[width, height];
-            }
+            this.CLUSTER_SIZE = version < 4 ? 4 : 16;
+
+            int width = this.Width;
+            int height = this.Height;
+            int tileW = width / CLUSTER_SIZE;
+            int tileH = height / CLUSTER_SIZE;
+
+            this.HeightMap = new short[width, height];
+            this.HeightMapFloat = new float[width, height];
             this.ColorMap = new RGB[width, height];
-			this.NormalMap = new byte[width, height];
-			this.AlphaMap1 = new byte[width, height];
-			this.AlphaMap2 = new byte[width, height];
-			this.AlphaMap3 = new byte[width, height];
-			this.CellMap = new CellType[width, height];
-			this.InfoMap = new uint[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
-            this.LayerConfig = new byte[TILE_LAYERS, width / CLUSTER_SIZE, height / CLUSTER_SIZE];
-            this.TileAverageHeight = new float[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
-            this.TileFlatness = new float[width / CLUSTER_SIZE, height / CLUSTER_SIZE];
+            this.NormalMap = new byte[width, height];
+            this.AlphaMap1 = new byte[width, height];
+            this.AlphaMap2 = new byte[width, height];
+            this.AlphaMap3 = new byte[width, height];
+            this.CellMap = new CellType[width, height];
+            this.InfoMap = new uint[tileW, tileH];
+            this.LayerConfig = new byte[TILE_LAYERS, tileW, tileH];
+            this.TileAverageHeight = new float[tileW, tileH];
+            this.TileFlatness = new float[tileW, tileH];
 
-            this.Clear();
-
-			this.heightMapMin = short.MaxValue;
-			this.heightMapMax = short.MinValue;
-            this.heightMapFloatMin = float.MaxValue;
-            this.heightMapFloatMax = float.MinValue;
-        }
-
-        #endregion
-
-        #region Methods
-
-        public void RegenerateDerivativeData()
-        {
-            //this.tileFlatnessMapMin = float.MaxValue;
-            this.tileFlatnessMapMax = float.MinValue;
-
-            for (int ty = 0; ty < Height / CLUSTER_SIZE; ty++)
-            {
-                for(int tx = 0; tx < Width / CLUSTER_SIZE; tx++)
-                {
-                    float totalHeight = 0f;
-                    float minHeight = float.MaxValue;
-                    float maxHeight = float.MinValue;
-                    float flatness = 0f;
-                    int counter = 0;
-                    for (int y = 0; y <= CLUSTER_SIZE; y++)
-                    {
-                        for(int x = 0; x <= CLUSTER_SIZE; x++)
-                        {
-                            int heightIndexX = tx * CLUSTER_SIZE + x;
-                            int heightIndexY = ty * CLUSTER_SIZE + y;
-                            if (heightIndexX >= Width || heightIndexY >= Height)
-                                continue;
-                            float height = (Version < 4) ? HeightMap[heightIndexX, heightIndexY] : HeightMapFloat[heightIndexX, heightIndexY];
-                            totalHeight += height;
-                            if (height < minHeight) minHeight = height;
-                            if (height > maxHeight) maxHeight = height;
-                            flatness = maxHeight - minHeight;
-                            counter++;
-                        }
-                    }
-                    TileAverageHeight[tx, ty] = totalHeight / counter;
-                    TileFlatness[tx, ty] = flatness;
-                    //if (flatness < tileFlatnessMapMin) tileFlatnessMapMin = flatness;
-                    if (flatness > tileFlatnessMapMax) tileFlatnessMapMax = flatness;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Updates the min/max values.
-        /// </summary>
-        public void UpdateMinMax()
-		{
             this.heightMapMin = short.MaxValue;
             this.heightMapMax = short.MinValue;
             this.heightMapFloatMin = float.MaxValue;
             this.heightMapFloatMax = float.MinValue;
-            if (Version < 4)
-            {
-                for (int y = 0; y < this.Height; y++)
-                {
-                    for (int x = 0; x < this.Width; x++)
-                    {
-                        if (this.HeightMap[x, y] < this.heightMapMin) this.heightMapMin = this.HeightMap[x, y];
-                        if (this.HeightMap[x, y] > this.heightMapMax) this.heightMapMax = this.HeightMap[x, y];
-                    }
-                }
-            }
-            else
-            {
-                for (int y = 0; y < this.Height; y++)
-                {
-                    for (int x = 0; x < this.Width; x++)
-                    {
-                        if (this.HeightMapFloat[x, y] < this.heightMapFloatMin) this.heightMapFloatMin = this.HeightMapFloat[x, y];
-                        if (this.HeightMapFloat[x, y] > this.heightMapFloatMax) this.heightMapFloatMax = this.HeightMapFloat[x, y];
-                    }
-                }
-            }
-		}
-
-		/// <summary>
-		/// Writes the terrain to the specified file.
-		/// </summary>
-		/// <param name="fileName">The name of the file.</param>
-		public void Write(string fileName)
-		{
-			Stream stream = File.Create(fileName);
-			this.Write(stream);
-			stream.Close();
-		}
-		
-		/// <summary>
-		/// Writes the terrain to the specified stream.
-		/// </summary>
-		/// <param name="stream">The destination stream.</param>
-		public void Write(Stream stream)
-		{
-			BinaryWriter writer = new BinaryWriter(stream);
-
-            if (Version > 0)
-            {
-                writer.Write(0x52524554u); // 'TERR'
-                if (Version < 4)
-                {
-                    writer.Write(0x00000003u); // version
-                }
-                else
-                {
-                    writer.Write(Version); // version
-                }
-                writer.Write(GridMinX);
-                writer.Write(GridMinZ);
-                writer.Write(GridMaxX);
-                writer.Write(GridMaxZ);
-            }
-
-			for (int y = 0; y < this.Height; y += CLUSTER_SIZE)
-			{
-				for (int x = 0; x < this.Width; x += CLUSTER_SIZE)
-				{
-                    bool haveHeight = true;
-                    bool haveColor = true;
-                    bool haveAlpha1 = true;
-                    bool haveAlpha2 = true;
-                    bool haveAlpha3 = true;
-                    bool haveCell = true;
-
-                    if (Version >= 5)
-                    {
-                        haveHeight = false;
-                        haveColor = false;
-                        haveAlpha1 = false;
-                        haveAlpha2 = false;
-                        haveAlpha3 = false;
-                        haveCell = false;
-
-                        float height = this.HeightMapFloat[x, y];
-                        RGB color = this.ColorMap[x, y];
-                        byte alpha1 = this.AlphaMap1[x, y];
-                        byte alpha2 = this.AlphaMap2[x, y];
-                        byte alpha3 = this.AlphaMap3[x, y];
-                        CellType cell = this.CellMap[x, y];
-
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            if (!haveHeight)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    if (height != this.HeightMapFloat[x + cx, y + cy])
-                                    {
-                                        haveHeight = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            if (!haveColor)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    if (color.R != this.ColorMap[x + cx, y + cy].R ||
-                                        color.G != this.ColorMap[x + cx, y + cy].G ||
-                                        color.B != this.ColorMap[x + cx, y + cy].B)
-                                    {
-                                        haveColor = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            if (!haveAlpha1)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    if (alpha1 != this.AlphaMap1[x + cx, y + cy])
-                                    {
-                                        haveAlpha1 = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            if (!haveAlpha2)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    if (alpha2 != this.AlphaMap2[x + cx, y + cy])
-                                    {
-                                        haveAlpha2 = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            if (!haveAlpha3)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    if (alpha3 != this.AlphaMap3[x + cx, y + cy])
-                                    {
-                                        haveAlpha3 = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            if (!haveCell)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    if (cell != this.CellMap[x + cx, y + cy])
-                                    {
-                                        haveCell = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        byte Compression = 0;
-                        if (haveHeight) Compression += 1;
-                        if (haveColor) Compression += (1 << 1);
-                        if (haveAlpha1) Compression += (1 << 2);
-                        if (haveAlpha2) Compression += (1 << 3);
-                        if (haveAlpha3) Compression += (1 << 4);
-                        if (haveCell) Compression += (1 << 5);
-                        writer.Write(Compression);
-                    }
-
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write(this.HeightMap[x + _cx, y + _cy]);
-                            }
-                        }
-                    }
-                    else if (Version < 4)
-                    {
-                        // height map
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                writer.Write(this.HeightMap[x + cx, y + cy]);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // height map
-                        if (haveHeight)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    writer.Write(this.HeightMapFloat[x + cx, y + cy]);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            writer.Write(this.HeightMapFloat[x, y]);
-                        }
-                    }
-
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write(this.NormalMap[x + _cx, y + _cy]);
-                            }
-                        }
-                    }
-                    else if (Version < 4)
-                    {
-                        // normal map
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                writer.Write(this.NormalMap[x + cx, y + cy]);
-                            }
-                        }
-                    }
-
-                    // color map
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write(this.ColorMap[x + _cx, y + _cy].R);
-                                writer.Write(this.ColorMap[x + _cx, y + _cy].G);
-                                writer.Write(this.ColorMap[x + _cx, y + _cy].B);
-                            }
-                        }
-                    }
-                    else //if (Version < 4)
-                    {
-                        if (haveColor)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    writer.Write(this.ColorMap[x + cx, y + cy].R);
-                                    writer.Write(this.ColorMap[x + cx, y + cy].G);
-                                    writer.Write(this.ColorMap[x + cx, y + cy].B);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            writer.Write(this.ColorMap[x, y].R);
-                            writer.Write(this.ColorMap[x, y].G);
-                            writer.Write(this.ColorMap[x, y].B);
-                        }
-                    }
-
-                    // alpha map 1
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write(this.AlphaMap1[x + _cx, y + _cy]);
-                            }
-                        }
-                    }
-                    else //if (Version < 4)
-                    {
-                        if (haveAlpha1)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    writer.Write(this.AlphaMap1[x + cx, y + cy]);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            writer.Write(this.AlphaMap1[x, y]);
-                        }
-                    }
-
-                    // alpha map 2
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write(this.AlphaMap2[x + _cx, y + _cy]);
-                            }
-                        }
-                    }
-                    else //if (Version < 4)
-                    {
-                        if (haveAlpha2)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    writer.Write(this.AlphaMap2[x + cx, y + cy]);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            writer.Write(this.AlphaMap2[x, y]);
-                        }
-                    }
-
-                    // alpha map 3
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write(this.AlphaMap3[x + _cx, y + _cy]);
-                            }
-                        }
-                    }
-                    else //if (Version < 4)
-                    {
-                        if (haveAlpha3)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    writer.Write(this.AlphaMap3[x + cx, y + cy]);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            writer.Write(this.AlphaMap3[x, y]);
-                        }
-                    }
-
-                    // cliff map
-                    if (Version < 3)
-                    {
-                        for (int cy = 0; cy < (CLUSTER_SIZE + 1); cy++)
-                        {
-                            for (int cx = 0; cx < (CLUSTER_SIZE + 1); cx++)
-                            {
-                                int _cx = cx;
-                                int _cy = cy;
-                                if ((x + cx) == this.Width) _cx--;
-                                if ((x + cy) == this.Width) _cy--;
-                                writer.Write((byte)this.CellMap[x + _cx, y + _cy]);
-                            }
-                        }
-                    }
-                    else //if (Version < 4)
-                    {
-                        if (haveCell)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    writer.Write((byte)this.CellMap[x + cx, y + cy]);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            writer.Write((byte)this.CellMap[x, y]);
-                        }
-                    }
-
-					// info map
-					writer.Write(this.InfoMap[x / CLUSTER_SIZE, y / CLUSTER_SIZE]);
-
-                    if (Version >= 6)
-                    {
-                        for (int l = 0; l < TILE_LAYERS; l++)
-                        {
-                            writer.Write(this.LayerConfig[l, x / CLUSTER_SIZE, y / CLUSTER_SIZE]);
-                        }
-                    }
-
-                    // ???
-                    if (Version > 0)
-                    {
-                        if (Version < 3) for (int i = 0; i < 25; i++) writer.Write(0x00);
-                        if (Version == 2) writer.Write(0x00);
-                    }
-                }
-			}
-		}
-
-		/// <summary>
-		/// Clears the terrain.
-		/// </summary>
-		public void Clear()
-		{
-			for (int y = 0; y < this.Height; y++)
-			{
-				for (int x = 0; x < this.Width; x++)
-				{
-                    if (this.Version < 4)
-                    {
-                        this.HeightMap[x, y] = 0;
-                    }
-                    else
-                    {
-                        this.HeightMapFloat[x, y] = 0f;
-                    }
-					this.NormalMap[x, y] = 0;
-					this.ColorMap[x, y].R = this.ColorMap[x, y].G = this.ColorMap[x, y].B = 255;
-					this.AlphaMap1[x, y] = this.AlphaMap2[x, y] = this.AlphaMap3[x, y] = 0;
-					this.CellMap[x, y] = 0;
-				}	
-			}
-
-			for (int y = 0; y < this.Height / CLUSTER_SIZE; y++)
-			{
-				for (int x = 0; x < this.Width / CLUSTER_SIZE; x++)
-				{
-					this.InfoMap[x, y] = 0;
-                    for (int l = 0; l < TILE_LAYERS; l++)
-                    {
-                        this.LayerConfig[l, x, y] = 0;
-                    }
-                }
-			}
-
-            RegenerateDerivativeData();
-		}
-
-		/// <summary>
-		/// Reads a terrain from the specified file.
-		/// </summary>
-		/// <param name="fileName">The name of the file.</param>
-		/// <returns></returns>
-		public static Terrain Read(string fileName)
-		{
-			Stream stream = File.OpenRead(fileName);
-			try
-			{
-				Terrain terrain = Read(stream);
-				return terrain;
-			}
-			finally
-			{
-				stream.Close();
-			}
-		}
-
-		/// <summary>
-		/// Reads a terrain from a stream.
-		/// </summary>
-		/// <param name="stream">The data stream.</param>
-		/// <returns></returns>
-		public static Terrain Read(Stream stream)
-        {
-            int CLUSTER_SIZE = 4;
-
-            BinaryReader reader = new BinaryReader(stream);
-
-            bool version0 = false;
-
-            if (reader.ReadUInt32() != 0x52524554u) // 'TERR'
-            {
-                reader.BaseStream.Seek(0, SeekOrigin.Begin);
-                version0 = true;
-                //throw new Exception("Invalid magic number.");
-            }
-
-            UInt32 version = 0;
-            if (!version0) version = reader.ReadUInt32();
-
-			if(version < 0 || version > 6)
-				throw new NotSupportedException(string.Format("Version {0} is not supported.", version));
-
-            if (version >= 4) CLUSTER_SIZE = 16;
-
-            Int16 gridMinX = 0;
-            Int16 gridMinZ = 0;
-            Int16 gridMaxX = 0;
-            Int16 gridMaxZ = 0;
-
-            if (version > 0)
-            {
-                gridMinX = reader.ReadInt16();
-                gridMinZ = reader.ReadInt16();
-                gridMaxX = reader.ReadInt16();
-                gridMaxZ = reader.ReadInt16();
-            }
-            else
-            {
-                long ClusterCount = (stream.Length / 0xfd);
-                ClusterCount = (long)Math.Sqrt(ClusterCount);
-
-                gridMinX = (Int16)(-ClusterCount / 2);
-                gridMinZ = (Int16)(-ClusterCount / 2);
-                gridMaxX = (Int16)(ClusterCount / 2);
-                gridMaxZ = (Int16)(ClusterCount / 2);
-            }
-
-            int width = gridMaxX - gridMinX;
-            int height = gridMaxZ - gridMinZ;
-
-            Terrain terrain = new Terrain(version, gridMinX, gridMinZ, gridMaxX, gridMaxZ);
-
-            for (int y = 0; y < height; y += CLUSTER_SIZE)
-			{
-				for (int x = 0; x < width; x += CLUSTER_SIZE)
-				{
-                    bool haveHeight = true;
-                    bool haveColor = true;
-                    bool haveAlpha1 = true;
-                    bool haveAlpha2 = true;
-                    bool haveAlpha3 = true;
-                    bool haveCell = true;
-
-                    if (version >= 5)
-                    {
-                        byte CompressionData = reader.ReadByte();
-                        haveHeight = (CompressionData & 1) != 0;
-                        haveColor = (CompressionData & (1 << 1)) != 0;
-                        haveAlpha1 = (CompressionData & (1 << 2)) != 0;
-                        haveAlpha2 = (CompressionData & (1 << 3)) != 0;
-                        haveAlpha3 = (CompressionData & (1 << 4)) != 0;
-                        haveCell = (CompressionData & (1 << 5)) != 0;
-                    }
-
-                    // height map
-                    if (version < 4)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                short value = reader.ReadInt16();
-                                terrain.HeightMap[x + cx, y + cy] = value;
-                                if (value < terrain.heightMapMin) terrain.heightMapMin = value;
-                                if (value > terrain.heightMapMax) terrain.heightMapMax = value;
-                            }
-                            if (version < 3) reader.ReadInt16(); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(10); // 5th row of vertecies (from next cluster)
-                    }
-                    else
-                    {
-                        if (haveHeight)
-                        {
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    Single value = reader.ReadSingle();
-                                    terrain.HeightMapFloat[x + cx, y + cy] = value;
-                                    if (value < terrain.heightMapFloatMin) terrain.heightMapFloatMin = value;
-                                    if (value > terrain.heightMapFloatMax) terrain.heightMapFloatMax = value;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            Single value = reader.ReadSingle();
-                            for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                            {
-                                for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                                {
-                                    terrain.HeightMapFloat[x + cx, y + cy] = value;
-                                }
-                            }
-                            if (value < terrain.heightMapFloatMin) terrain.heightMapFloatMin = value;
-                            if (value > terrain.heightMapFloatMax) terrain.heightMapFloatMax = value;
-                        }
-                    }
-
-                    // normal map
-                    if (version < 4)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                byte value = reader.ReadByte();
-                                terrain.NormalMap[x + cx, y + cy] = value;
-                            }
-                            if (version < 3) reader.ReadByte(); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(5); // 5th row of vertecies (from next cluster)
-                    }
-
-                    // color map
-                    if (haveColor)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                byte R = reader.ReadByte();
-                                byte G = reader.ReadByte();
-                                byte B = reader.ReadByte();
-
-                                terrain.ColorMap[x + cx, y + cy].R = R;
-                                terrain.ColorMap[x + cx, y + cy].G = G;
-                                terrain.ColorMap[x + cx, y + cy].B = B;
-                            }
-                            if (version < 3) reader.ReadBytes(3); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(15); // 5th row of vertecies (from next cluster)
-                    }
-                    else
-                    {
-                        byte R = reader.ReadByte();
-                        byte G = reader.ReadByte();
-                        byte B = reader.ReadByte();
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                terrain.ColorMap[x + cx, y + cy].R = R;
-                                terrain.ColorMap[x + cx, y + cy].G = G;
-                                terrain.ColorMap[x + cx, y + cy].B = B;
-                            }
-                        }
-                    }
-
-                    // alpha map 1
-                    if (haveAlpha1)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                byte value = reader.ReadByte();
-                                terrain.AlphaMap1[x + cx, y + cy] = value;
-                            }
-                            if (version < 3) reader.ReadByte(); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(5); // 5th row of vertecies (from next cluster)
-                    }
-                    else
-                    {
-                        byte value = reader.ReadByte();
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                terrain.AlphaMap1[x + cx, y + cy] = value;
-                            }
-                        }
-                    }
-
-                    // alpha map 2
-                    if (haveAlpha2)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                byte value = reader.ReadByte();
-                                terrain.AlphaMap2[x + cx, y + cy] = value;
-                            }
-                            if (version < 3) reader.ReadByte(); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(5); // 5th row of vertecies (from next cluster)
-                    }
-                    else
-                    {
-                        byte value = reader.ReadByte();
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                terrain.AlphaMap2[x + cx, y + cy] = value;
-                            }
-                        }
-                    }
-
-                    // alpha map 3
-                    if (haveAlpha3)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                byte value = reader.ReadByte();
-                                terrain.AlphaMap3[x + cx, y + cy] = value;
-                            }
-                            if (version < 3) reader.ReadByte(); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(5); // 5th row of vertecies (from next cluster)
-                    }
-                    else
-                    {
-                        byte value = reader.ReadByte();
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                terrain.AlphaMap3[x + cx, y + cy] = value;
-                            }
-                        }
-                    }
-
-                    // cliff map
-                    if (haveCell)
-                    {
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                CellType value = (CellType)reader.ReadByte();
-                                terrain.CellMap[x + cx, y + cy] = value;
-                            }
-                            if (version < 3) reader.ReadByte(); // 5th vertex (from next cluster)
-                        }
-                        if (version < 3) reader.ReadBytes(5); // 5th row of vertecies (from next cluster)
-                    }
-                    else
-                    {
-                        CellType value = (CellType)reader.ReadByte();
-                        for (int cy = 0; cy < CLUSTER_SIZE; cy++)
-                        {
-                            for (int cx = 0; cx < CLUSTER_SIZE; cx++)
-                            {
-                                terrain.CellMap[x + cx, y + cy] = value;
-                            }
-                        }
-                    }
-
-                    // info map
-                    {
-                        UInt32 value = reader.ReadUInt32();
-                        terrain.InfoMap[x / CLUSTER_SIZE, y / CLUSTER_SIZE] = value;
-                    }
-
-                    // rotation map
-                    if (version >= 6)
-                    {
-                        for (int l = 0; l < TILE_LAYERS; l++)
-                        {
-                            terrain.LayerConfig[l, x / CLUSTER_SIZE, y / CLUSTER_SIZE] = reader.ReadByte();
-                        }
-                    }
-
-                    // ???
-                    if (version > 0)
-                    {
-                        if (version < 3) reader.ReadBytes(25);
-                        if (version == 2) reader.ReadByte();
-                    }
-				}
-			}
-
-            terrain.RegenerateDerivativeData();
-
-            return terrain;
-		}
-
-		public void Translate(int translation)
-		{
-			for (int y = 0; y < this.Height; y++)
-			{
-				for (int x = 0; x < this.Width; x++)
-				{
-                    if (this.Version < 4)
-                    {
-                        int newValue = this.HeightMap[x, y];
-                        newValue += translation;
-
-                        if (newValue < short.MinValue)
-                            newValue = short.MinValue;
-                        else if (newValue > short.MaxValue)
-                            newValue = short.MaxValue;
-
-                        this.HeightMap[x, y] = (short)newValue;
-                    }
-                    else
-                    {
-                        Single newValue = this.HeightMapFloat[x, y];
-                        newValue += translation;
-
-                        if (newValue < Single.MinValue)
-                            newValue = Single.MinValue;
-                        else if (newValue > Single.MaxValue)
-                            newValue = Single.MaxValue;
-
-                        this.HeightMapFloat[x, y] = (Single)newValue;
-                    }
-				}
-			}
-
-			this.UpdateMinMax();
-        }
-
-        public void RescaleHeight(float min1, float max1, float min2, float max2)
-        {
-            float scale = (max2 - min2) / (max1 - min1);
-
-            for (int y = 0; y < this.Height; y++)
-            {
-                for (int x = 0; x < this.Width; x++)
-                {
-                    if (this.Version < 4)
-                    {
-                        float newValue = this.HeightMap[x, y];
-
-                        // rescale value based on translation of min1..max1 to min2..max2
-                        newValue = (newValue - min1) * scale + min2;
-
-                        // clamp values if limited to short
-                        if (newValue < short.MinValue)
-                            newValue = short.MinValue;
-                        else if (newValue > short.MaxValue)
-                            newValue = short.MaxValue;
-
-                        this.HeightMap[x, y] = (short)newValue;
-                    }
-                    else
-                    {
-                        float newValue = this.HeightMapFloat[x, y];
-
-                        // rescale value based on translation of min1..max1 to min2..max2
-                        newValue = (newValue - min1) * scale + min2;
-
-                        this.HeightMapFloat[x, y] = newValue;
-                    }
-                }
-            }
-
-            this.UpdateMinMax();
-        }
-
-        #region Tile Layer Config Accessors
-
-        public int GetTileTransform(int layer, int x, int y)
-        {
-            return (this.LayerConfig[layer, x, y] >> 3) & 0x7;
-        }
-
-        public void SetTileTransform(int layer, int x, int y, int rrr)
-        {
-            byte cur = this.LayerConfig[layer, x, y];
-            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x38) | ((rrr & 0x7) << 3));
-        }
-
-        public int GetTileRotation(int layer, int x, int y)
-        {
-            return (this.LayerConfig[layer, x, y] >> 3) & 0x3;
-        }
-
-        public void SetTileRotation(int layer, int x, int y, int rot)
-        {
-            byte cur = this.LayerConfig[layer, x, y];
-            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x18) | ((rot & 0x3) << 3));
-        }
-
-        public int GetTileFlip(int layer, int x, int y)
-        {
-            return (this.LayerConfig[layer, x, y] >> 5) & 0x1;
-        }
-
-        public void SetTileFlip(int layer, int x, int y, int flip)
-        {
-            byte cur = this.LayerConfig[layer, x, y];
-            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x20) | ((flip & 0x1) << 5));
-        }
-
-        public int GetTileUVMode(int layer, int x, int y)
-        {
-            return (this.LayerConfig[layer, x, y] >> 6) & 0x3;
-        }
-
-        public void SetTileUVMode(int layer, int x, int y, int mode)
-        {
-            byte cur = this.LayerConfig[layer, x, y];
-            this.LayerConfig[layer, x, y] = (byte)((cur & ~0xC0) | ((mode & 0x3) << 6));
-        }
-
-        public int GetTileScale(int layer, int x, int y)
-        {
-            return this.LayerConfig[layer, x, y] & 0x7;
-        }
-
-        public void SetTileScale(int layer, int x, int y, int val)
-        {
-            byte cur = this.LayerConfig[layer, x, y];
-            this.LayerConfig[layer, x, y] = (byte)((cur & ~0x07) | (val & 0x7));
+            this.tileFlatnessMapMax = 0;
         }
 
         #endregion
 
-        public void SetPan(short GridMinX, short GridMinZ)
-        {
-            this.GridMaxX = (short)(GridMinX + this.Width);
-            this.GridMaxZ = (short)(GridMinZ + this.Height);
+        #region Static Read (delegates to BZMapTools)
 
-            this.GridMinX = GridMinX;
-            this.GridMinZ = GridMinZ;
+        /// <summary>
+        /// Reads a TER file from disk synchronously.
+        /// Delegates to BZMapTools' TerFileBase for the actual file parsing,
+        /// then transposes data into the [x, y] convention used by the Editor.
+        /// </summary>
+        public static Terrain Read(string filePath)
+        {
+            TerFileBase ter = TerFileBase.Read(filePath);
+            return FromTerFile(ter);
+        }
+
+        /// <summary>
+        /// Reads a TER file asynchronously (off the UI thread).
+        /// </summary>
+        public static Task<Terrain> ReadAsync(string filePath)
+        {
+            return Task.Run(() => Read(filePath));
+        }
+
+        /// <summary>
+        /// Creates a Terrain from a BZMapTools TerFileBase instance, transposing
+        /// from [y, x] (TerFile) to [x, y] (Editor) convention.
+        /// </summary>
+        private static Terrain FromTerFile(TerFileBase ter)
+        {
+            int width = ter.Width;
+            int height = ter.Height;
+            int clusterSize = ter.CLUSTER_SIZE;
+            int tileW = width / clusterSize;
+            int tileH = height / clusterSize;
+
+            var t = new Terrain(ter.Version, ter.GridMinX, ter.GridMinZ, ter.GridMaxX, ter.GridMaxZ);
+
+            short heightMin = short.MaxValue, heightMax = short.MinValue;
+            float floatMin = float.MaxValue, floatMax = float.MinValue;
+
+            if (ter is BZ2TerFile bz2)
+            {
+                var src = bz2.HeightMap; // [y, x]
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                    {
+                        short v = src[y, x];
+                        t.HeightMap[x, y] = v;
+                        if (v < heightMin) heightMin = v;
+                        if (v > heightMax) heightMax = v;
+                    }
+                var srcN = bz2.NormalMap; // [y, x]
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                        t.NormalMap[x, y] = srcN[y, x];
+            }
+            else if (ter is BZCCTerFile bzcc)
+            {
+                var src = bzcc.HeightMap; // [y, x]
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                    {
+                        float v = src[y, x];
+                        t.HeightMapFloat[x, y] = v;
+                        if (v < floatMin) floatMin = v;
+                        if (v > floatMax) floatMax = v;
+                    }
+            }
+
+            t.heightMapMin = heightMin;
+            t.heightMapMax = heightMax;
+            t.heightMapFloatMin = floatMin;
+            t.heightMapFloatMax = floatMax;
+
+            // Transpose ColorMap
+            var colorSrc = ter.ColorMap; // [y, x]
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    var c = colorSrc[y, x];
+                    t.ColorMap[x, y] = new RGB(c.R, c.G, c.B);
+                }
+
+            // Transpose Alpha maps
+            for (int layer = 0; layer < 3; layer++)
+            {
+                var alphaSrc = ter.Alpha[layer]; // [y, x]
+                byte[,] target = layer == 0 ? t.AlphaMap1 : (layer == 1 ? t.AlphaMap2 : t.AlphaMap3);
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                        target[x, y] = alphaSrc[y, x];
+            }
+
+            // Transpose CellMap
+            var cellSrc = ter.Cell; // [y, x]
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    t.CellMap[x, y] = (CellType)cellSrc[y, x];
+
+            // Transpose InfoMap (cluster-level)
+            var infoSrc = ter.Info; // [ty, tx]
+            for (int ty = 0; ty < tileH; ty++)
+                for (int tx = 0; tx < tileW; tx++)
+                    t.InfoMap[tx, ty] = infoSrc[ty, tx];
+
+            // Transpose LayerConfig
+            for (int l = 0; l < TILE_LAYERS; l++)
+            {
+                var lcSrc = ter.LayerConfig[l]; // [ty, tx]
+                for (int ty = 0; ty < tileH; ty++)
+                    for (int tx = 0; tx < tileW; tx++)
+                        t.LayerConfig[l, tx, ty] = lcSrc[ty, tx];
+            }
+
+            t.RegenerateDerivativeData();
+            return t;
+        }
+
+        #endregion
+
+        #region Write (save to file)
+
+        /// <summary>Saves the terrain to a TER file synchronously.</summary>
+        public void Write(string filePath)
+        {
+            using (var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write))
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8))
+            {
+                writer.Write((UInt32)0x52524554u); // 'TERR'
+                writer.Write(this.Version);
+                writer.Write(this.GridMinX);
+                writer.Write(this.GridMinZ);
+                writer.Write(this.GridMaxX);
+                writer.Write(this.GridMaxZ);
+
+                for (int y = 0; y < this.Height; y += CLUSTER_SIZE)
+                    for (int x = 0; x < this.Width; x += CLUSTER_SIZE)
+                        WriteCluster(writer, x, y);
+            }
+        }
+
+        private void WriteCluster(BinaryWriter writer, int x, int y)
+        {
+            bool haveHeight = true, haveColor = true, haveAlpha1 = true, haveAlpha2 = true, haveAlpha3 = true, haveCell = true;
+
+            if (Version >= 5)
+            {
+                if (Version < 4)
+                {
+                    short h = this.HeightMap[x, y];
+                    for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                        for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                            if (this.HeightMap[x + cx, y + cy] != h) { haveHeight = false; break; }
+                }
+                else
+                {
+                    float h = this.HeightMapFloat[x, y];
+                    for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                        for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                            if (this.HeightMapFloat[x + cx, y + cy] != h) { haveHeight = false; break; }
+                }
+                RGB c = this.ColorMap[x, y];
+                for (int cy = 0; cy < CLUSTER_SIZE && haveColor; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                        if (this.ColorMap[x + cx, y + cy] != c) { haveColor = false; break; }
+                for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                    {
+                        if (this.AlphaMap1[x + cx, y + cy] != this.AlphaMap1[x, y]) haveAlpha1 = false;
+                        if (this.AlphaMap2[x + cx, y + cy] != this.AlphaMap2[x, y]) haveAlpha2 = false;
+                        if (this.AlphaMap3[x + cx, y + cy] != this.AlphaMap3[x, y]) haveAlpha3 = false;
+                        if (this.CellMap[x + cx, y + cy] != this.CellMap[x, y]) haveCell = false;
+                    }
+
+                byte flags = 0;
+                if (!haveHeight) flags |= 0x01;
+                if (!haveColor) flags |= 0x02;
+                if (!haveAlpha1) flags |= 0x04;
+                if (!haveAlpha2) flags |= 0x08;
+                if (!haveAlpha3) flags |= 0x10;
+                if (!haveCell) flags |= 0x20;
+                writer.Write(flags);
+            }
+
+            WriteClusterData(writer, x, y, haveHeight, haveColor, haveAlpha1, haveAlpha2, haveAlpha3, haveCell);
+        }
+
+        private void WriteClusterData(BinaryWriter writer, int x, int y,
+            bool haveHeight, bool haveColor, bool haveAlpha1, bool haveAlpha2, bool haveAlpha3, bool haveCell)
+        {
+            // Height map
+            if (Version < 4)
+            {
+                if (Version < 3)
+                    WriteExpanded(writer, (int cx, int cy) => this.HeightMap[x + Math.Min(cx, CLUSTER_SIZE - 1), y + Math.Min(cy, CLUSTER_SIZE - 1)]);
+                else if (haveHeight) writer.Write(this.HeightMap[x, y]);
+                else WriteRaw(writer, (int cx, int cy) => this.HeightMap[x + cx, y + cy]);
+            }
+            else
+            {
+                if (haveHeight) writer.Write(this.HeightMapFloat[x, y]);
+                else WriteRawF(writer, (int cx, int cy) => this.HeightMapFloat[x + cx, y + cy]);
+            }
+
+            // Normal map (BZ2 only)
+            if (Version < 4)
+            {
+                if (Version < 3)
+                    WriteExpandedB(writer, (int cx, int cy) => this.NormalMap[x + Math.Min(cx, CLUSTER_SIZE - 1), y + Math.Min(cy, CLUSTER_SIZE - 1)]);
+                else WriteRawB(writer, (int cx, int cy) => this.NormalMap[x + cx, y + cy]);
+            }
+
+            // Color map
+            if (haveColor)
+            {
+                RGB c = this.ColorMap[x, y];
+                writer.Write(c.R); writer.Write(c.G); writer.Write(c.B);
+            }
+            else
+                for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                    {
+                        RGB cc = this.ColorMap[x + cx, y + cy];
+                        writer.Write(cc.R); writer.Write(cc.G); writer.Write(cc.B);
+                    }
+
+            WriteAlpha(writer, this.AlphaMap1, x, y, haveAlpha1);
+            WriteAlpha(writer, this.AlphaMap2, x, y, haveAlpha2);
+            WriteAlpha(writer, this.AlphaMap3, x, y, haveAlpha3);
+
+            // Cell map
+            if (Version < 3)
+            {
+                for (int cy = 0; cy < CLUSTER_SIZE + 1; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE + 1; cx++)
+                        writer.Write((byte)this.CellMap[x + Math.Min(cx, CLUSTER_SIZE - 1), y + Math.Min(cy, CLUSTER_SIZE - 1)]);
+            }
+            else if (haveCell) writer.Write((byte)this.CellMap[x, y]);
+            else
+            {
+                for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                        writer.Write((byte)this.CellMap[x + cx, y + cy]);
+            }
+
+            // Info map
+            writer.Write(this.InfoMap[x / CLUSTER_SIZE, y / CLUSTER_SIZE]);
+
+            // Layer config (v6+)
+            if (Version >= 6)
+                for (int l = 0; l < TILE_LAYERS; l++)
+                    writer.Write(this.LayerConfig[l, x / CLUSTER_SIZE, y / CLUSTER_SIZE]);
+
+            // Trailing bytes (v0-2)
+            if (Version > 0 && Version < 3)
+                for (int i = 0; i < 25; i++) writer.Write((byte)0);
+            if (Version == 2) writer.Write((byte)0);
+        }
+
+        private void WriteAlpha(BinaryWriter writer, byte[,] map, int x, int y, bool compressed)
+        {
+            if (Version < 3)
+            {
+                for (int cy = 0; cy < CLUSTER_SIZE + 1; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE + 1; cx++)
+                        writer.Write(map[x + Math.Min(cx, CLUSTER_SIZE - 1), y + Math.Min(cy, CLUSTER_SIZE - 1)]);
+            }
+            else if (compressed) writer.Write(map[x, y]);
+            else
+            {
+                for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                    for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                        writer.Write(map[x + cx, y + cy]);
+            }
+        }
+
+        private static void WriteExpanded(BinaryWriter w, Func<int, int, short> getter)
+        { for (int cy = 0; cy < 5; cy++) for (int cx = 0; cx < 5; cx++) w.Write(getter(Math.Min(cx,3), Math.Min(cy,3))); }
+        private static void WriteExpandedB(BinaryWriter w, Func<int, int, byte> getter)
+        { for (int cy = 0; cy < 5; cy++) for (int cx = 0; cx < 5; cx++) w.Write(getter(Math.Min(cx,3), Math.Min(cy,3))); }
+        private static void WriteRaw(BinaryWriter w, Func<int, int, short> getter)
+        { for (int cy = 0; cy < 4; cy++) for (int cx = 0; cx < 4; cx++) w.Write(getter(cx, cy)); }
+        private static void WriteRawF(BinaryWriter w, Func<int, int, float> getter)
+        { for (int cy = 0; cy < 4; cy++) for (int cx = 0; cx < 4; cx++) w.Write(getter(cx, cy)); }
+        private static void WriteRawB(BinaryWriter w, Func<int, int, byte> getter)
+        { for (int cy = 0; cy < 4; cy++) for (int cx = 0; cx < 4; cx++) w.Write(getter(cx, cy)); }
+
+        /// <summary>Saves the terrain to a TER file asynchronously.</summary>
+        public Task WriteAsync(string filePath)
+        {
+            return Task.Run(() => Write(filePath));
+        }
+
+        #endregion
+
+        #region Data Manipulation
+
+        /// <summary>Translates all height values by the given amount.</summary>
+        public void Translate(int translation)
+        {
+            if (Version < 4)
+                for (int y = 0; y < this.Height; y++)
+                    for (int x = 0; x < this.Width; x++)
+                        this.HeightMap[x, y] = (short)(this.HeightMap[x, y] + translation);
+            else
+                for (int y = 0; y < this.Height; y++)
+                    for (int x = 0; x < this.Width; x++)
+                        this.HeightMapFloat[x, y] += translation;
+            RegenerateDerivativeData();
+        }
+
+        /// <summary>Recalculates tile-level derivative data (average height, flatness).</summary>
+        public void RegenerateDerivativeData()
+        {
+            int tileW = this.Width / CLUSTER_SIZE;
+            int tileH = this.Height / CLUSTER_SIZE;
+            tileFlatnessMapMax = 0;
+
+            for (int ty = 0; ty < tileH; ty++)
+                for (int tx = 0; tx < tileW; tx++)
+                {
+                    float sum = 0, min = float.MaxValue, max = float.MinValue;
+                    for (int cy = 0; cy < CLUSTER_SIZE; cy++)
+                        for (int cx = 0; cx < CLUSTER_SIZE; cx++)
+                        {
+                            float h = (Version < 4)
+                                ? this.HeightMap[tx * CLUSTER_SIZE + cx, ty * CLUSTER_SIZE + cy]
+                                : this.HeightMapFloat[tx * CLUSTER_SIZE + cx, ty * CLUSTER_SIZE + cy];
+                            sum += h;
+                            if (h < min) min = h;
+                            if (h > max) max = h;
+                        }
+                    this.TileAverageHeight[tx, ty] = sum / (CLUSTER_SIZE * CLUSTER_SIZE);
+                    float flatness = max - min;
+                    this.TileFlatness[tx, ty] = flatness;
+                    if (flatness > tileFlatnessMapMax) tileFlatnessMapMax = flatness;
+                }
+        }
+
+        #endregion
+
+        #region Tile Accessors (V6+)
+
+        /// <summary>Gets the UV mode for the given layer at the specified tile position.</summary>
+        public int GetTileUVMode(int layer, int x, int y) => (LayerConfig[layer, x, y] >> 6) & 0x3;
+        /// <summary>Gets the flip flag for the given layer at the specified tile position.</summary>
+        public int GetTileFlip(int layer, int x, int y) => (LayerConfig[layer, x, y] >> 5) & 0x1;
+        /// <summary>Gets the rotation for the given layer at the specified tile position.</summary>
+        public int GetTileRotation(int layer, int x, int y) => (LayerConfig[layer, x, y] >> 3) & 0x3;
+        /// <summary>Gets the scale/feature for the given layer at the specified tile position.</summary>
+        public int GetTileScale(int layer, int x, int y) => LayerConfig[layer, x, y] & 0x7;
+
+        /// <summary>Sets the UV mode for the given layer at the specified tile position.</summary>
+        public void SetTileUVMode(int layer, int x, int y, int value)
+        {
+            byte config = LayerConfig[layer, x, y];
+            config = (byte)((config & ~(0x3 << 6)) | ((value & 0x3) << 6));
+            LayerConfig[layer, x, y] = config;
+        }
+        /// <summary>Sets the flip flag for the given layer at the specified tile position.</summary>
+        public void SetTileFlip(int layer, int x, int y, int value)
+        {
+            byte config = LayerConfig[layer, x, y];
+            config = (byte)((config & ~(0x1 << 5)) | ((value & 0x1) << 5));
+            LayerConfig[layer, x, y] = config;
+        }
+        /// <summary>Sets the rotation for the given layer at the specified tile position.</summary>
+        public void SetTileRotation(int layer, int x, int y, int value)
+        {
+            byte config = LayerConfig[layer, x, y];
+            config = (byte)((config & ~(0x3 << 3)) | ((value & 0x3) << 3));
+            LayerConfig[layer, x, y] = config;
+        }
+        /// <summary>Sets the scale/feature for the given layer at the specified tile position.</summary>
+        public void SetTileScale(int layer, int x, int y, int value)
+        {
+            byte config = LayerConfig[layer, x, y];
+            config = (byte)((config & ~0x7) | (value & 0x7));
+            LayerConfig[layer, x, y] = config;
+        }
+
+        #endregion
+
+        #region Height Manipulation
+
+        /// <summary>Updates the min/max tracking values after height changes.</summary>
+        public void UpdateMinMax()
+        {
+            if (Version < 4)
+            {
+                heightMapMin = short.MaxValue;
+                heightMapMax = short.MinValue;
+                for (int y = 0; y < this.Height; y++)
+                    for (int x = 0; x < this.Width; x++)
+                    {
+                        short v = this.HeightMap[x, y];
+                        if (v < heightMapMin) heightMapMin = v;
+                        if (v > heightMapMax) heightMapMax = v;
+                    }
+            }
+            else
+            {
+                heightMapFloatMin = float.MaxValue;
+                heightMapFloatMax = float.MinValue;
+                for (int y = 0; y < this.Height; y++)
+                    for (int x = 0; x < this.Width; x++)
+                    {
+                        float v = this.HeightMapFloat[x, y];
+                        if (v < heightMapFloatMin) heightMapFloatMin = v;
+                        if (v > heightMapFloatMax) heightMapFloatMax = v;
+                    }
+            }
+            RegenerateDerivativeData();
+        }
+
+        /// <summary>Rescales all height values from [origMin, origMax] to [newMin, newMax].</summary>
+        public void RescaleHeight(float origMin, float origMax, float newMin, float newMax)
+        {
+            float origRange = origMax - origMin;
+            float newRange = newMax - newMin;
+            if (origRange == 0) origRange = 1;
+            if (Version < 4)
+            {
+                for (int y = 0; y < this.Height; y++)
+                    for (int x = 0; x < this.Width; x++)
+                    {
+                        float norm = (this.HeightMap[x, y] - origMin) / origRange;
+                        this.HeightMap[x, y] = (short)(newMin + norm * newRange);
+                    }
+            }
+            else
+            {
+                for (int y = 0; y < this.Height; y++)
+                    for (int x = 0; x < this.Width; x++)
+                    {
+                        float norm = (this.HeightMapFloat[x, y] - origMin) / origRange;
+                        this.HeightMapFloat[x, y] = newMin + norm * newRange;
+                    }
+            }
+            UpdateMinMax();
+        }
+
+        /// <summary>Sets the pan/offset values (stored in header bounds).</summary>
+        public void SetPan(int offsetX, int offsetZ)
+        {
+            this.GridMinX = (short)(this.GridMinX + offsetX);
+            this.GridMinZ = (short)(this.GridMinZ + offsetZ);
+            this.GridMaxX = (short)(this.GridMaxX + offsetX);
+            this.GridMaxZ = (short)(this.GridMaxZ + offsetZ);
         }
 
         #endregion

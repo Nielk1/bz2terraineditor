@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.ProgressBar;
@@ -141,7 +142,8 @@ namespace BZ2TerrainEditor
             if (this.terrain != null)
             {
                 this.initialize();
-                Properties.Settings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
+                AppSettings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
+                AppSettings.Default.Save();
             }
             else
             {
@@ -263,6 +265,8 @@ namespace BZ2TerrainEditor
 
         private void RegenerateDerivativeData()
         {
+            // Free old image handles to prevent memory leaks
+            this.free();
             this.tileAverageHeightPreview.Image = this.generate16BitImage(this.terrain.TileAverageHeight, this.terrain.HeightMapFloatMin, this.terrain.HeightMapFloatMax);
             this.tileFlatnessPreview.Image = this.generate16BitImage(this.terrain.TileFlatness, 0f, this.terrain.TileFlatnessMapMax);
             RegenerateFlatZoneData();
@@ -1230,7 +1234,7 @@ namespace BZ2TerrainEditor
                 dialog.FileName = filename;
                 if (Control.ModifierKeys != Keys.Shift || !File.Exists(dialog.FileName))
                 {
-                    dialog.InitialDirectory = Properties.Settings.Default.OpenFileInitialDirectory;
+                    dialog.InitialDirectory = AppSettings.Default.OpenFileInitialDirectory;
                     dialog.Filter = bitmapFileFilter;
                     if (dialog.ShowDialog() != DialogResult.OK)
                         return null;
@@ -1260,9 +1264,11 @@ namespace BZ2TerrainEditor
             {
                 SaveFileDialog dialog = new SaveFileDialog();
                 dialog.Filter = bitmapFileFilter;
-                dialog.InitialDirectory = Properties.Settings.Default.SaveFileInitialDirectory;
+                dialog.InitialDirectory = AppSettings.Default.SaveFileInitialDirectory;
                 if (dialog.ShowDialog() != DialogResult.OK)
                     return;
+                AppSettings.Default.SaveFileInitialDirectory = Path.GetDirectoryName(dialog.FileName);
+                AppSettings.Default.Save();
 
                 if (dialog.FilterIndex == 1)
                     image.Save(dialog.FileName, ImageFormat.Png);
@@ -1328,27 +1334,43 @@ namespace BZ2TerrainEditor
         {
             OpenFileDialog dialog = new OpenFileDialog();
             dialog.Filter = terrainFileFilter;
-            dialog.InitialDirectory = Properties.Settings.Default.OpenFileInitialDirectory;
+            dialog.InitialDirectory = AppSettings.Default.OpenFileInitialDirectory;
             if (dialog.ShowDialog() == DialogResult.OK)
             {
                 if (this.terrain == null)
                 {
-                    try
-                    {
-                        this.terrain = Terrain.Read(dialog.FileName);
-                    }
-                    catch (Exception bug)
-                    {
-                        MessageBox.Show(bug.ToString(), "Failed to load terrain.");
-                    }
+                    string filePath = dialog.FileName;
+                    this.Cursor = Cursors.WaitCursor;
 
-                    if (this.terrain != null)
+                    // Load asynchronously to avoid blocking the UI thread
+                    Task.Run(() =>
                     {
-                        this.currentFile = new FileInfo(dialog.FileName);
-                        Properties.Settings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
+                        Terrain loadedTerrain = null;
+                        Exception loadError = null;
+                        try
+                        {
+                            loadedTerrain = Terrain.Read(filePath);
+                        }
+                        catch (Exception ex)
+                        {
+                            loadError = ex;
+                        }
 
-                        this.initialize();
-                    }
+                        this.BeginInvoke((Action)delegate
+                        {
+                            this.Cursor = Cursors.Default;
+                            if (loadError != null)
+                            {
+                                MessageBox.Show(loadError.ToString(), "Failed to load terrain.");
+                                return;
+                            }
+                            this.terrain = loadedTerrain;
+                            this.currentFile = new FileInfo(filePath);
+                            AppSettings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
+                            AppSettings.Default.Save();
+                            this.initialize();
+                        });
+                    });
                 }
                 else
                 {
@@ -1369,10 +1391,34 @@ namespace BZ2TerrainEditor
                 return;
             }
 
-            terrain.Write(this.currentFile.FullName);
-            this.changed = false;
+            string filePath = this.currentFile.FullName;
+            this.Cursor = Cursors.WaitCursor;
 
-            this.updateTitle();
+            // Save asynchronously to avoid blocking the UI thread
+            Task.Run(() =>
+            {
+                Exception saveError = null;
+                try
+                {
+                    this.terrain.Write(filePath);
+                }
+                catch (Exception ex)
+                {
+                    saveError = ex;
+                }
+
+                this.BeginInvoke((Action)delegate
+                {
+                    this.Cursor = Cursors.Default;
+                    if (saveError != null)
+                    {
+                        MessageBox.Show(saveError.ToString(), "Failed to save terrain.");
+                        return;
+                    }
+                    this.changed = false;
+                    this.updateTitle();
+                });
+            });
         }
 
         private void saveAsTerrain(object sender, EventArgs e)
@@ -1384,9 +1430,34 @@ namespace BZ2TerrainEditor
             dialog.Filter = terrainFileFilter;
             if (dialog.ShowDialog() == DialogResult.OK)
             {
-                this.currentFile = new FileInfo(dialog.FileName);
-                this.terrain.Write(this.currentFile.FullName);
-                this.changed = false;
+                string filePath = dialog.FileName;
+                this.currentFile = new FileInfo(filePath);
+                this.Cursor = Cursors.WaitCursor;
+
+                Task.Run(() =>
+                {
+                    Exception saveError = null;
+                    try
+                    {
+                        this.terrain.Write(filePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        saveError = ex;
+                    }
+
+                    this.BeginInvoke((Action)delegate
+                    {
+                        this.Cursor = Cursors.Default;
+                        if (saveError != null)
+                        {
+                            MessageBox.Show(saveError.ToString(), "Failed to save terrain.");
+                            return;
+                        }
+                        this.changed = false;
+                        this.updateTitle();
+                    });
+                });
             }
         }
 
@@ -1432,7 +1503,7 @@ namespace BZ2TerrainEditor
                 if (Control.ModifierKeys != Keys.Shift || !File.Exists(dialog.FileName))
                 {
                     // not holding just shift
-                    dialog.InitialDirectory = Properties.Settings.Default.OpenFileInitialDirectory;
+                    dialog.InitialDirectory = AppSettings.Default.OpenFileInitialDirectory;
                     dialog.Filter = heightMapFileFilter;
                     dialog.FilterIndex = lastHeightFilterIndex;
                     if (dialog.ShowDialog() != DialogResult.OK)
@@ -1638,9 +1709,11 @@ namespace BZ2TerrainEditor
             {
                 SaveFileDialog dialog = new SaveFileDialog();
                 dialog.Filter = heightMapFileFilter;
-                dialog.InitialDirectory = Properties.Settings.Default.SaveFileInitialDirectory;
+                dialog.InitialDirectory = AppSettings.Default.SaveFileInitialDirectory;
                 if (dialog.ShowDialog() != DialogResult.OK)
                     return;
+                AppSettings.Default.SaveFileInitialDirectory = Path.GetDirectoryName(dialog.FileName);
+                AppSettings.Default.Save();
 
                 if (dialog.FilterIndex == 1)
                 {

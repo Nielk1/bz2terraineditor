@@ -38,10 +38,13 @@ public class BattlezoneTerNode : NodeViewModel, IDisposable
     public ValueNodeOutputViewModel<UInt4[,]?> TextureLayer1 { get; } = new() { Name = $"Layer 1 Texture Index ({typeof(UInt4[,]).GetNiceTypeName()})" };
     public ValueNodeOutputViewModel<UInt4[,]?> TextureLayer2 { get; } = new() { Name = $"Layer 2 Texture Index ({typeof(UInt4[,]).GetNiceTypeName()})" };
     public ValueNodeOutputViewModel<UInt4[,]?> TextureLayer3 { get; } = new() { Name = $"Layer 3 Texture Index ({typeof(UInt4[,]).GetNiceTypeName()})" };
-    public ValueNodeOutputViewModel<ColorMapRgb24> Color { get; } = new() { Name = $"Color ({typeof(ColorMapRgb24).GetNiceTypeName()})" };
-    public ValueNodeOutputViewModel<AlphaMap8> AlphaLayer1 { get; } = new() { Name = $"Layer 1 Alpha ({typeof(AlphaMap8).GetNiceTypeName()})" };
-    public ValueNodeOutputViewModel<AlphaMap8> AlphaLayer2 { get; } = new() { Name = $"Layer 2 Alpha ({typeof(AlphaMap8).GetNiceTypeName()})" };
-    public ValueNodeOutputViewModel<AlphaMap8> AlphaLayer3 { get; } = new() { Name = $"Layer 3 Alpha ({typeof(AlphaMap8).GetNiceTypeName()})" };
+    // The raw per-cluster info word array (source of truth). Exposed so the graph can
+    // map the underlying data directly (visibility, owner, build type are packed here).
+    public ValueNodeOutputViewModel<UInt32[,]?> Info { get; } = new() { Name = $"Cluster Info Word ({typeof(UInt32[,]).GetNiceTypeName()})" };
+    public ValueNodeOutputViewModel<ColorMapRgb24?> Color { get; } = new() { Name = $"Color ({typeof(ColorMapRgb24).GetNiceTypeName()})" };
+    public ValueNodeOutputViewModel<AlphaMap8?> AlphaLayer1 { get; } = new() { Name = $"Layer 1 Alpha ({typeof(AlphaMap8).GetNiceTypeName()})" };
+    public ValueNodeOutputViewModel<AlphaMap8?> AlphaLayer2 { get; } = new() { Name = $"Layer 2 Alpha ({typeof(AlphaMap8).GetNiceTypeName()})" };
+    public ValueNodeOutputViewModel<AlphaMap8?> AlphaLayer3 { get; } = new() { Name = $"Layer 3 Alpha ({typeof(AlphaMap8).GetNiceTypeName()})" };
 
     private readonly CompositeDisposable _disposables = new();
     private FileSystemWatcher? _watcher;
@@ -74,6 +77,7 @@ public class BattlezoneTerNode : NodeViewModel, IDisposable
         Outputs.Add(TextureLayer1);
         Outputs.Add(TextureLayer2);
         Outputs.Add(TextureLayer3);
+        Outputs.Add(Info);
         Outputs.Add(Color);
         Outputs.Add(AlphaLayer1);
         Outputs.Add(AlphaLayer2);
@@ -130,10 +134,22 @@ public class BattlezoneTerNode : NodeViewModel, IDisposable
         HeightFloat.Value = terObservable
             .Select(tuple => tuple.ter is BZCCTerFile bzccter ? bzccter.HeightMap : null);
 
-        TextureLayer0.Value = terObservable.Select(tuple => tuple.ter?.TextureLayer0 is byte[,] arr ? ConvertToUInt4Array(arr) : null);
-        TextureLayer1.Value = terObservable.Select(tuple => tuple.ter?.TextureLayer1 is byte[,] arr ? ConvertToUInt4Array(arr) : null);
-        TextureLayer2.Value = terObservable.Select(tuple => tuple.ter?.TextureLayer2 is byte[,] arr ? ConvertToUInt4Array(arr) : null);
-        TextureLayer3.Value = terObservable.Select(tuple => tuple.ter?.TextureLayer3 is byte[,] arr ? ConvertToUInt4Array(arr) : null);
+        // The per-layer texture-index grids are derived from the single source of truth
+        // (the packed per-cluster Info word) via TerFile's array-form accessor, rather than
+        // reading the removed redundant per-layer arrays.
+        TextureLayer0.Value = terObservable.Select(tuple => ToUInt4Map(tuple.ter?.GetTextureLayerMap(0)));
+        TextureLayer1.Value = terObservable.Select(tuple => ToUInt4Map(tuple.ter?.GetTextureLayerMap(1)));
+        TextureLayer2.Value = terObservable.Select(tuple => ToUInt4Map(tuple.ter?.GetTextureLayerMap(2)));
+        TextureLayer3.Value = terObservable.Select(tuple => ToUInt4Map(tuple.ter?.GetTextureLayerMap(3)));
+
+        // Raw per-cluster info word array (source of truth), exposed as a mappable 2D grid.
+        Info.Value = terObservable.Select(tuple => tuple.ter?.Info);
+
+        // Color and alpha maps (vertex-resolution), flattened from the TER's 2D grids.
+        Color.Value = terObservable.Select(tuple => ToColorMap(tuple.ter?.ColorMap));
+        AlphaLayer1.Value = terObservable.Select(tuple => ToAlphaMap(tuple.ter?.Alpha[0]));
+        AlphaLayer2.Value = terObservable.Select(tuple => ToAlphaMap(tuple.ter?.Alpha[1]));
+        AlphaLayer3.Value = terObservable.Select(tuple => ToAlphaMap(tuple.ter?.Alpha[2]));
 
         // Keep outputs visible but update names to indicate active/inactive status
         terObservable.Select(tuple => tuple.ter is BZ2TerFile)
@@ -155,7 +171,7 @@ public class BattlezoneTerNode : NodeViewModel, IDisposable
                 }
             }).DisposeWith(_disposables);
     }
-    public static UInt4[,] ConvertToUInt4Array(byte[,] source)
+    public static UInt4[,]? ConvertToUInt4Array(byte[,]? source)
     {
         if (source == null) return null;
         int height = source.GetLength(0);
@@ -165,6 +181,43 @@ public class BattlezoneTerNode : NodeViewModel, IDisposable
             for (int x = 0; x < width; x++)
                 result[y, x] = new UInt4(source[y, x]);
         return result;
+    }
+
+    /// <summary>Converts a TerFile per-layer byte grid into a <see cref="UInt4"/> grid (null-safe).</summary>
+    public static UInt4[,]? ToUInt4Map(byte[,]? source)
+        => source is { } map ? ConvertToUInt4Array(map) : null;
+
+    /// <summary>Flattens the TerFile <see cref="Color24"/> grid into a packed RGB map (null-safe).</summary>
+    public static ColorMapRgb24? ToColorMap(Bz2TerFile.Color24[,]? source)
+    {
+        if (source == null) return null;
+        int height = source.GetLength(0);
+        int width = source.GetLength(1);
+        var rgb = new byte[width * height * 3];
+        int i = 0;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                var c = source[y, x];
+                rgb[i++] = c.R;
+                rgb[i++] = c.G;
+                rgb[i++] = c.B;
+            }
+        return new ColorMapRgb24(width, height, rgb);
+    }
+
+    /// <summary>Flattens a TerFile alpha layer into an 8-bit alpha map (null-safe).</summary>
+    public static AlphaMap8? ToAlphaMap(byte[,]? source)
+    {
+        if (source == null) return null;
+        int height = source.GetLength(0);
+        int width = source.GetLength(1);
+        var a = new byte[width * height];
+        int i = 0;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                a[i++] = source[y, x];
+        return new AlphaMap8(width, height, a);
     }
 
     void Dispose(bool disposing)
