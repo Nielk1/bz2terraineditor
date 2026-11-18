@@ -65,6 +65,17 @@ namespace BZ2TerrainEditor
         private string[] lastScaleMap = new string[4];
         private string[] lastUVModeMap = new string[4];
 
+        private CancellationTokenSource flatnessCts;
+        private readonly Dictionary<PictureBox, GCHandle> flatnessHandles = new Dictionary<PictureBox, GCHandle>();
+        private ToolStripStatusLabel flatnessStatus;
+
+        private string initialLoadPath;
+        private bool isLoading;
+        private ToolStripStatusLabel loadingStatus;
+        private ToolStripControlHost loadingProgressHost;
+        private System.Windows.Forms.ProgressBar loadingProgress;
+        private readonly Queue<Action> pendingUiActions = new Queue<Action>();
+
         #endregion
 
         #region Controls
@@ -109,46 +120,47 @@ namespace BZ2TerrainEditor
             toolTip1.SetToolTip(nudFlatEnough, "Maximum allowed height variant for \"near flat\" tile in meters");
             toolTip1.SetToolTip(nudFlatMerge, "Maximum allowed height variant when merging flat-zones in meters");
 
+            this.flatnessStatus = new ToolStripStatusLabel();
+            this.flatnessStatus.Text = "Regenerating…";
+            this.flatnessStatus.Visible = false;
             tsFlatness.Items.Add(host1);
             tsFlatness.Items.Add(host2);
+            tsFlatness.Items.Add(this.flatnessStatus);
+
+            this.loadingProgress = new System.Windows.Forms.ProgressBar();
+            this.loadingProgress.Style = ProgressBarStyle.Marquee;
+            this.loadingProgress.Width = 60;
+            this.loadingProgress.Height = 16;
+            this.loadingProgressHost = new ToolStripControlHost(this.loadingProgress);
+            this.loadingProgressHost.Visible = false;
+            this.loadingStatus = new ToolStripStatusLabel();
+            this.loadingStatus.Text = "Loading…";
+            this.loadingStatus.Spring = true;
+            this.loadingStatus.TextAlign = ContentAlignment.MiddleRight;
+            this.loadingStatus.Visible = false;
+            tools.Items.Add(this.loadingStatus);
+            tools.Items.Add(this.loadingProgressHost);
 
             this.updateTitle();
         }
 
         private void FlatSetting_ValueChanged(object sender, EventArgs e)
         {
-            RegenerateFlatZoneData();
+            RegenerateFlatnessMaps();
         }
 
         public Editor(string fileName)
             : this()
         {
-            this.currentFile = new FileInfo(fileName);
-            if (!this.currentFile.Exists)
+            if (!File.Exists(fileName))
             {
                 MessageBox.Show(string.Format("Couldn't find file \"{0}\".", fileName));
                 return;
             }
 
-            try
-            {
-                this.terrain = Terrain.Read(fileName);
-            }
-            catch (Exception bug)
-            {
-                MessageBox.Show(bug.ToString(), "Failed to load terrain.");
-            }
-
-            if (this.terrain != null)
-            {
-                this.initialize();
-                AppSettings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
-                AppSettings.Default.Save();
-            }
-            else
-            {
-                this.currentFile = null;
-            }
+            // Defer the (potentially slow) load until after the form is shown so the
+            // UI appears immediately and shows a "busy" indicator while it loads.
+            this.initialLoadPath = fileName;
         }
 
         public Editor(Terrain terrain)
@@ -256,20 +268,203 @@ namespace BZ2TerrainEditor
             this.flowLayout.Enabled = true;
         }
 
-        private void RegenerateFlatZoneData()
-        {
-            var images = this.generateFlatZonesImage();
-            this.tileFlatZones.Image = images.Item1;
-            this.tileFlatZoneIDs.Image = images.Item2;
-        }
-
         private void RegenerateDerivativeData()
         {
-            // Free old image handles to prevent memory leaks
-            this.free();
-            this.tileAverageHeightPreview.Image = this.generate16BitImage(this.terrain.TileAverageHeight, this.terrain.HeightMapFloatMin, this.terrain.HeightMapFloatMax);
-            this.tileFlatnessPreview.Image = this.generate16BitImage(this.terrain.TileFlatness, 0f, this.terrain.TileFlatnessMapMax);
-            RegenerateFlatZoneData();
+            // Generates all four flatness previews concurrently on background threads.
+            RegenerateFlatnessMaps();
+        }
+
+        /// <summary>
+        /// Regenerates the four flatness-map previews concurrently on background threads.
+        /// Starting a new generation cancels any that is still running, so rapidly changing
+        /// the numeric up/downs always produces the latest result.
+        /// </summary>
+        private async void RegenerateFlatnessMaps()
+        {
+            if (this.terrain == null)
+                return;
+
+            // Supersede (cancel) any generation that is still in flight.
+            lock (this)
+            {
+                this.flatnessCts?.Cancel();
+                this.flatnessCts = new CancellationTokenSource();
+            }
+            CancellationTokenSource cts = this.flatnessCts;
+            CancellationToken ct = cts.Token;
+
+            // Capture everything on the UI thread before worker threads touch it.
+            Terrain terrain = this.terrain;
+            float maxRange = (float)this.nudFlatEnough.Value;
+            float mergeTolerance = (float)this.nudFlatMerge.Value;
+
+            this.SetFlatnessRegenerating(true);
+
+            Task averageHeightTask = Task.Run(() =>
+            {
+                (byte[] buffer, int width, int height) = this.generate16BitBuffer(terrain.TileAverageHeight, terrain.HeightMapFloatMin, terrain.HeightMapFloatMax, ct);
+                ct.ThrowIfCancellationRequested();
+                this.InvokeOnUi(() => this.ReplaceFlatnessImage(this.tileAverageHeightPreview, buffer, width, height));
+            }, ct);
+
+            Task flatnessTask = Task.Run(() =>
+            {
+                (byte[] buffer, int width, int height) = this.generate16BitBuffer(terrain.TileFlatness, 0f, terrain.TileFlatnessMapMax, ct);
+                ct.ThrowIfCancellationRequested();
+                this.InvokeOnUi(() => this.ReplaceFlatnessImage(this.tileFlatnessPreview, buffer, width, height));
+            }, ct);
+
+            Task flatZonesTask = Task.Run(() =>
+            {
+                (byte[] zones, byte[] ids, int width, int height) = this.generateFlatZonesImage(terrain, maxRange, mergeTolerance, ct);
+                ct.ThrowIfCancellationRequested();
+                this.InvokeOnUi(() =>
+                {
+                    this.ReplaceFlatnessImage(this.tileFlatZones, zones, width, height);
+                    this.ReplaceFlatnessImage(this.tileFlatZoneIDs, ids, width, height);
+                });
+            }, ct);
+
+            try
+            {
+                await Task.WhenAll(averageHeightTask, flatnessTask, flatZonesTask);
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer request (or the form closing) superseded this generation;
+                // the new generation owns the "regenerating" indicator, so leave it.
+                return;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.ToString(), "Failed to generate the flatness maps.");
+            }
+            finally
+            {
+                // Only clear the indicator if this is still the active, un-cancelled generation.
+                if (ReferenceEquals(this.flatnessCts, cts))
+                    this.SetFlatnessRegenerating(false);
+            }
+        }
+
+        private void SetFlatnessRegenerating(bool generating)
+        {
+            if (this.IsDisposed || !this.IsHandleCreated)
+                return;
+            this.flatnessStatus.Visible = generating;
+            this.tileAverageHeightPreview.Enabled = !generating;
+            this.tileFlatnessPreview.Enabled = !generating;
+            this.tileFlatZones.Enabled = !generating;
+            this.tileFlatZoneIDs.Enabled = !generating;
+        }
+
+        private void InvokeOnUi(Action action)
+        {
+            if (this.IsHandleCreated && !this.IsDisposed)
+            {
+                this.Invoke(action);
+            }
+            else
+            {
+                lock (this.pendingUiActions)
+                    this.pendingUiActions.Enqueue(action);
+            }
+        }
+
+        private void ReplaceFlatnessImage(PictureBox preview, byte[] buffer, int width, int height)
+        {
+            if (this.flatnessHandles.TryGetValue(preview, out GCHandle old))
+            {
+                old.Free();
+                this.flatnessHandles.Remove(preview);
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            preview.Image = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.flatnessHandles[preview] = handle;
+        }
+
+        private void FreeFlatnessHandles()
+        {
+            foreach (GCHandle handle in this.flatnessHandles.Values)
+                handle.Free();
+            this.flatnessHandles.Clear();
+        }
+
+        private void SetLoading(bool loading)
+        {
+            this.isLoading = loading;
+            if (!this.IsHandleCreated)
+                return;
+
+            this.loadingStatus.Visible = loading;
+            this.loadingProgressHost.Visible = loading;
+            this.UseWaitCursor = loading;
+        }
+
+        private async void LoadFileAsync(string filePath)
+        {
+            if (this.isLoading)
+                return;
+
+            this.SetLoading(true);
+            Terrain loaded = null;
+            Exception error = null;
+            try
+            {
+                loaded = await Task.Run(() => Terrain.Read(filePath));
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+
+            this.InvokeOnUi(() =>
+            {
+                if (error != null)
+                {
+                    this.SetLoading(false);
+                    MessageBox.Show(error.ToString(), "Failed to load terrain.");
+                    return;
+                }
+
+                this.terrain = loaded;
+                this.currentFile = new FileInfo(filePath);
+                AppSettings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
+                AppSettings.Default.Save();
+                this.initialize();
+                this.updateTitle();
+                this.SetLoading(false);
+            });
+        }
+
+        private void FlushPendingUiActions()
+        {
+            Action action;
+            lock (this.pendingUiActions)
+            {
+                while (this.pendingUiActions.TryDequeue(out action))
+                    action();
+            }
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+
+            if (this.initialLoadPath != null)
+            {
+                string path = this.initialLoadPath;
+                this.initialLoadPath = null;
+                this.LoadFileAsync(path);
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            this.FlushPendingUiActions();
+            this.SetLoading(this.isLoading);
         }
 
         //
@@ -408,6 +603,8 @@ namespace BZ2TerrainEditor
             foreach (GCHandle handle in this.imageHandles)
                 handle.Free();
             this.imageHandles.Clear();
+
+            this.FreeFlatnessHandles();
         }
 
         public static List<Color> GenerateUniqueColors(int count)
@@ -446,16 +643,13 @@ namespace BZ2TerrainEditor
         }
 
         // TODO this function does way too much, like holy shit it generates the flattening data we use, wtf are we thinking?!
-        private (Bitmap, Bitmap) generateFlatZonesImage()
+        private (byte[], byte[], int, int) generateFlatZonesImage(Terrain terrain, float maxRange, float MergeTolerance, CancellationToken ct)
         {
             if (terrain == null)
-                return (null, null); // TODO double check this is correct, will probably crash
+                return (null, null, 0, 0);
 
 
-            //float maxRange = 0.01f;
-            //float MergeTolerance = 0.01f;
-            float maxRange = (float)nudFlatEnough.Value;
-            float MergeTolerance = (float)nudFlatMerge.Value;
+            // maxRange and MergeTolerance are supplied by the caller (RegenerateFlatnessMaps).
 
 
             int width = terrain.Width / terrain.CLUSTER_SIZE;
@@ -513,6 +707,7 @@ namespace BZ2TerrainEditor
                 // 1. Seed identification
                 for (int y = 0; y < height; y++)
                 {
+                    ct.ThrowIfCancellationRequested();
                     for (int x = 0; x < width; x++)
                     {
                         if (terrain.TileFlatness[x, y] == 0)
@@ -611,6 +806,7 @@ namespace BZ2TerrainEditor
 
                 while (queue.Count > 0)
                 {
+                    ct.ThrowIfCancellationRequested();
                     var (x, y) = queue.Dequeue();
                     //int regionId = regionMap[x, y];
                     int regionId = FindRegion(regionMap[x, y]);
@@ -696,6 +892,7 @@ namespace BZ2TerrainEditor
             int j = 0;
             for (int y = height - 1; y >= 0; y--)
             {
+                ct.ThrowIfCancellationRequested();
                 for (int x = 0; x < width; x++)
                 {
                     float avgHeight = terrain.TileAverageHeight[x, y];
@@ -804,13 +1001,7 @@ namespace BZ2TerrainEditor
                 }
             }
 
-            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-            GCHandle handle2 = GCHandle.Alloc(buffer2, GCHandleType.Pinned);
-            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
-            Bitmap bmp2 = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle2.AddrOfPinnedObject());
-            this.imageHandles.Add(handle);
-            this.imageHandles.Add(handle2);
-            return (bmp, bmp2);
+            return (buffer, buffer2, width, height);
         }
 
         private Bitmap generateNormalImage(byte[,] map)
@@ -1130,6 +1321,26 @@ namespace BZ2TerrainEditor
             return bmp;
         }
 
+        private (byte[], int, int) generate16BitBuffer(Single[,] map, Single min, Single max, CancellationToken ct)
+        {
+            int width = map.GetUpperBound(0) + 1;
+            int height = map.GetUpperBound(1) + 1;
+            byte[] buffer = new byte[width * height * 3];
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                ct.ThrowIfCancellationRequested();
+                for (int x = 0; x < width; x++)
+                {
+                    byte color = (byte)((float)(map[x, y] - min) / (float)(max - min) * 255.0f);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+            return (buffer, width, height);
+        }
+
         private Bitmap generate16BitImage(Single[,] map, Single min, Single max)
         {
             int width = map.GetUpperBound(0) + 1;
@@ -1281,9 +1492,9 @@ namespace BZ2TerrainEditor
             }
         }
 
-        protected override void OnClosing(CancelEventArgs e)
+        protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            base.OnClosing(e);
+            base.OnFormClosing(e);
 
             if (this.terrain != null && this.changed)
             {
@@ -1306,6 +1517,7 @@ namespace BZ2TerrainEditor
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            this.flatnessCts?.Cancel();
             this.free();
 
             foreach (Form form in this.forms)
@@ -1339,38 +1551,7 @@ namespace BZ2TerrainEditor
             {
                 if (this.terrain == null)
                 {
-                    string filePath = dialog.FileName;
-                    this.Cursor = Cursors.WaitCursor;
-
-                    // Load asynchronously to avoid blocking the UI thread
-                    Task.Run(() =>
-                    {
-                        Terrain loadedTerrain = null;
-                        Exception loadError = null;
-                        try
-                        {
-                            loadedTerrain = Terrain.Read(filePath);
-                        }
-                        catch (Exception ex)
-                        {
-                            loadError = ex;
-                        }
-
-                        this.BeginInvoke((Action)delegate
-                        {
-                            this.Cursor = Cursors.Default;
-                            if (loadError != null)
-                            {
-                                MessageBox.Show(loadError.ToString(), "Failed to load terrain.");
-                                return;
-                            }
-                            this.terrain = loadedTerrain;
-                            this.currentFile = new FileInfo(filePath);
-                            AppSettings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
-                            AppSettings.Default.Save();
-                            this.initialize();
-                        });
-                    });
+                    this.LoadFileAsync(dialog.FileName);
                 }
                 else
                 {
