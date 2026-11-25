@@ -459,5 +459,132 @@ namespace BZ2TerrainEditor
         }
 
         #endregion
+
+        #region Conversion (ported from the game's BZ2->BZCC load path)
+
+        /// <summary>
+        /// Converts this BZ2 (version &lt; 4) terrain to a BZCC (version 4) terrain using the
+        /// same upscaling the game performs on load: each source cluster (4x4) is resampled
+        /// to a 16x16 cluster with the selected kernel, and the grid bounds/dimensions are
+        /// scaled by 4x (the cluster count is unchanged).
+        ///
+        /// Height, color, and the three alpha layers are upsampled. Cell types and normals
+        /// are left to be regenerated from the upsampled heights (the game recomputes them --
+        /// see <c>ComputeCellType</c>/<c>GetTerrainNormal</c>; the Editor already regenerates
+        /// normals via its own <c>GetTerrainNormal</c>).
+        /// </summary>
+        public static Terrain UpsampleToBZCC(Terrain src, Bz2TerFile.TerrainMath.UpsampleMode mode = Bz2TerFile.TerrainMath.UpsampleMode.Smooth)
+        {
+            if (src.Version >= 4)
+                throw new ArgumentException("Source terrain must be BZ2 (version < 4).", nameof(src));
+
+            int srcCluster = src.CLUSTER_SIZE;          // 4
+            int dstCluster = 16;
+            int upscale = dstCluster / srcCluster;      // 4
+            int srcW = src.Width, srcH = src.Height;
+            int srcTileW = srcW / srcCluster;           // cluster count (unchanged)
+            int srcTileH = srcH / srcCluster;
+
+            // Grid bounds scale by `upscale` (e.g. +/-256 -> +/-1024). Guard Int16 overflow.
+            short dstMinX = CheckedScale((int)src.GridMinX, upscale);
+            short dstMinZ = CheckedScale((int)src.GridMinZ, upscale);
+            short dstMaxX = CheckedScale((int)src.GridMaxX, upscale);
+            short dstMaxZ = CheckedScale((int)src.GridMaxZ, upscale);
+
+            var dst = new Terrain(4, dstMinX, dstMinZ, dstMaxX, dstMaxZ);
+            int numCols = 3 * srcCluster;
+
+            for (int ty = 0; ty < srcTileH; ty++)
+            {
+                for (int tx = 0; tx < srcTileW; tx++)
+                {
+                    float[] sH = new float[numCols * numCols];
+                    float[] sR = new float[numCols * numCols];
+                    float[] sG = new float[numCols * numCols];
+                    float[] sB = new float[numCols * numCols];
+                    float[] sA1 = new float[numCols * numCols];
+                    float[] sA2 = new float[numCols * numCols];
+                    float[] sA3 = new float[numCols * numCols];
+
+                    // Collect the 3x3 neighborhood of source clusters (clamped at the edge).
+                    for (int cz = 0; cz < 3; cz++)
+                    {
+                        for (int cx = 0; cx < 3; cx++)
+                        {
+                            int sy = (ty + cz - 1) * srcCluster;
+                            int sx = (tx + cx - 1) * srcCluster;
+                            for (int gy = 0; gy < srcCluster; gy++)
+                            {
+                                for (int gx = 0; gx < srcCluster; gx++)
+                                {
+                                    int iy = Math.Clamp(sy + gy, 0, srcH - 1);
+                                    int ix = Math.Clamp(sx + gx, 0, srcW - 1);
+                                    int idx = (cz * srcCluster + gy) * numCols + (cx * srcCluster + gx);
+                                    sH[idx] = src.HeightMap[ix, iy];
+                                    sR[idx] = src.ColorMap[ix, iy].R;
+                                    sG[idx] = src.ColorMap[ix, iy].G;
+                                    sB[idx] = src.ColorMap[ix, iy].B;
+                                    sA1[idx] = src.AlphaMap1[ix, iy];
+                                    sA2[idx] = src.AlphaMap2[ix, iy];
+                                    sA3[idx] = src.AlphaMap3[ix, iy];
+                                }
+                            }
+                        }
+                    }
+
+                    float[] dH = new float[dstCluster * dstCluster];
+                    float[] dR = new float[dstCluster * dstCluster];
+                    float[] dG = new float[dstCluster * dstCluster];
+                    float[] dB = new float[dstCluster * dstCluster];
+                    float[] dA1 = new float[dstCluster * dstCluster];
+                    float[] dA2 = new float[dstCluster * dstCluster];
+                    float[] dA3 = new float[dstCluster * dstCluster];
+
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sH, srcCluster, dstCluster, mode, dH);
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sR, srcCluster, dstCluster, mode, dR);
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sG, srcCluster, dstCluster, mode, dG);
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sB, srcCluster, dstCluster, mode, dB);
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sA1, srcCluster, dstCluster, mode, dA1);
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sA2, srcCluster, dstCluster, mode, dA2);
+                    Bz2TerFile.TerrainMath.UpsampleCluster(sA3, srcCluster, dstCluster, mode, dA3);
+
+                    int dy0 = ty * dstCluster, dx0 = tx * dstCluster;
+                    for (int gy = 0; gy < dstCluster; gy++)
+                    {
+                        for (int gx = 0; gx < dstCluster; gx++)
+                        {
+                            int idx = gy * dstCluster + gx;
+                            int x = dx0 + gx, y = dy0 + gy;
+                            dst.HeightMap[x, y] = (short)dH[idx];
+                            dst.HeightMapFloat[x, y] = dH[idx];
+                            dst.ColorMap[x, y] = new RGB(
+                                (byte)RoundClamp(dR[idx]), (byte)RoundClamp(dG[idx]), (byte)RoundClamp(dB[idx]));
+                            dst.AlphaMap1[x, y] = (byte)RoundClamp(dA1[idx]);
+                            dst.AlphaMap2[x, y] = (byte)RoundClamp(dA2[idx]);
+                            dst.AlphaMap3[x, y] = (byte)RoundClamp(dA3[idx]);
+                        }
+                    }
+                }
+            }
+
+            dst.UpdateMinMax();
+            return dst;
+        }
+
+        private static short CheckedScale(int value, int factor)
+        {
+            int scaled = value * factor;
+            if (scaled < short.MinValue || scaled > short.MaxValue)
+                throw new OverflowException($"Scaled grid bound {scaled} does not fit in Int16.");
+            return (short)scaled;
+        }
+
+        private static float RoundClamp(float v)
+        {
+            int r = (int)System.MathF.Round(v);
+            return r < 0 ? 0f : (r > 255 ? 255f : r);
+        }
+
+        #endregion
     }
 }
