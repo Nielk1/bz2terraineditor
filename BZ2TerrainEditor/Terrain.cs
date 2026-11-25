@@ -469,9 +469,8 @@ namespace BZ2TerrainEditor
         /// scaled by 4x (the cluster count is unchanged).
         ///
         /// Height, color, and the three alpha layers are upsampled. Cell types and normals
-        /// are left to be regenerated from the upsampled heights (the game recomputes them --
-        /// see <c>ComputeCellType</c>/<c>GetTerrainNormal</c>; the Editor already regenerates
-        /// normals via its own <c>GetTerrainNormal</c>).
+        /// are left to be regenerated from the upsampled heights (the game recomputes them;
+        /// the Editor already regenerates normals itself).
         /// </summary>
         public static Terrain UpsampleToBZCC(Terrain src, Bz2TerFile.TerrainMath.UpsampleMode mode = Bz2TerFile.TerrainMath.UpsampleMode.Smooth)
         {

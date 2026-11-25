@@ -1649,7 +1649,7 @@ namespace BZ2TerrainEditor
 
         private void menuHelpForums_Click(object sender, EventArgs e)
         {
-            Process.Start("http://bzforum.matesfamily.org/");
+            Process.Start(new ProcessStartInfo("http://bzforum.matesfamily.org/") { UseShellExecute = true });
         }
 
         private void menuHelpAbout_Click(object sender, EventArgs e)

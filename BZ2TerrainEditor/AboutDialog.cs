@@ -30,17 +30,17 @@ namespace BZ2TerrainEditor
 
 		private void authorLabel_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
 		{
-			Process.Start("http://nxs.re/");
+			Process.Start(new ProcessStartInfo("http://nxs.re/") { UseShellExecute = true });
 		}
 
 		private void iconsLabel_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
 		{
-			Process.Start("http://p.yusukekamiyamane.com/");
+			Process.Start(new ProcessStartInfo("http://p.yusukekamiyamane.com/") { UseShellExecute = true });
 		}
 
         private void updatedLabel_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
-            Process.Start("http://nielk1.com/");
+            Process.Start(new ProcessStartInfo("http://nielk1.com/") { UseShellExecute = true });
         }
 
         #endregion
