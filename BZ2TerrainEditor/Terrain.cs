@@ -226,15 +226,26 @@ namespace BZ2TerrainEditor
         /// </summary>
         private TerFileBase ToTerFile()
         {
+            return ToTerFile(this.Version);
+        }
+
+        /// <summary>
+        /// Creates a BZMapTools TerFileBase instance for the given target <paramref name="version"/>,
+        /// transposing from the Editor's [x, y] convention to the library's [y, x] convention
+        /// (the inverse of <see cref="FromTerFile"/>). Use this only when the target version is in
+        /// the same family as this terrain; cross-family saves go through <see cref="Write(string, uint)"/>.
+        /// </summary>
+        private TerFileBase ToTerFile(uint version)
+        {
             int width = this.Width;
             int height = this.Height;
             int clusterSize = this.CLUSTER_SIZE;
             int tileW = width / clusterSize;
             int tileH = height / clusterSize;
 
-            TerFileBase ter = Version < 4
-                ? (TerFileBase)new BZ2TerFile(Version, GridMinX, GridMinZ, GridMaxX, GridMaxZ)
-                : new BZCCTerFile(Version, GridMinX, GridMinZ, GridMaxX, GridMaxZ);
+            TerFileBase ter = version < 4
+                ? (TerFileBase)new BZ2TerFile(version, GridMinX, GridMinZ, GridMaxX, GridMaxZ)
+                : new BZCCTerFile(version, GridMinX, GridMinZ, GridMaxX, GridMaxZ);
 
             if (ter is BZ2TerFile bz2)
             {
@@ -288,16 +299,53 @@ namespace BZ2TerrainEditor
             return ter;
         }
 
-        /// <summary>Saves the terrain to a TER file synchronously. Delegates the actual file layout to BZMapTools.</summary>
+        /// <summary>Saves the terrain to a TER file synchronously, using the terrain's own version.</summary>
         public void Write(string filePath)
         {
-            ToTerFile().Write(filePath);
+            Write(filePath, this.Version);
         }
 
-        /// <summary>Saves the terrain to a TER file asynchronously.</summary>
+        /// <summary>
+        /// Saves the terrain to a TER file synchronously as the given target <paramref name="targetVersion"/>
+        /// (0-6). When the target is in the same family as this terrain the data is written verbatim;
+        /// when crossing families the terrain is resampled first (BZ2→BZCC upsamples, BZCC→BZ2 downsamples).
+        /// The in-memory terrain is left unchanged.
+        /// </summary>
+        public void Write(string filePath, uint targetVersion)
+        {
+            if (targetVersion > 6)
+                throw new ArgumentOutOfRangeException(nameof(targetVersion), targetVersion, "Unsupported TER version (expected 0-6).");
+
+            bool srcBz2 = this.Version < 4;
+            bool dstBz2 = targetVersion < 4;
+
+            if (srcBz2 == dstBz2)
+            {
+                // Same family (both BZ2 or both BZCC): write the data verbatim at the target version.
+                ToTerFile(targetVersion).Write(filePath);
+            }
+            else if (srcBz2)
+            {
+                // BZ2 -> BZCC: upsample.
+                UpsampleToBZCC(this, targetVersion).Write(filePath);
+            }
+            else
+            {
+                // BZCC -> BZ2: downsample.
+                DownsampleToBZ2(this, targetVersion).Write(filePath);
+            }
+        }
+
+        /// <summary>Saves the terrain to a TER file asynchronously, using the terrain's own version.</summary>
         public Task WriteAsync(string filePath)
         {
             return Task.Run(() => Write(filePath));
+        }
+
+        /// <summary>Saves the terrain to a TER file (as the given target version) asynchronously.</summary>
+        public Task WriteAsync(string filePath, uint targetVersion)
+        {
+            return Task.Run(() => Write(filePath, targetVersion));
         }
 
         #endregion
@@ -472,10 +520,12 @@ namespace BZ2TerrainEditor
         /// are left to be regenerated from the upsampled heights (the game recomputes them;
         /// the Editor already regenerates normals itself).
         /// </summary>
-        public static Terrain UpsampleToBZCC(Terrain src, Bz2TerFile.TerrainMath.UpsampleMode mode = Bz2TerFile.TerrainMath.UpsampleMode.Smooth)
+        public static Terrain UpsampleToBZCC(Terrain src, uint targetVersion = 6, Bz2TerFile.TerrainMath.UpsampleMode mode = Bz2TerFile.TerrainMath.UpsampleMode.Smooth)
         {
             if (src.Version >= 4)
                 throw new ArgumentException("Source terrain must be BZ2 (version < 4).", nameof(src));
+            if (targetVersion < 4 || targetVersion > 6)
+                throw new ArgumentOutOfRangeException(nameof(targetVersion), targetVersion, "Target must be a BZCC version (4-6).");
 
             int srcCluster = src.CLUSTER_SIZE;          // 4
             int dstCluster = 16;
@@ -490,7 +540,7 @@ namespace BZ2TerrainEditor
             short dstMaxX = CheckedScale((int)src.GridMaxX, upscale);
             short dstMaxZ = CheckedScale((int)src.GridMaxZ, upscale);
 
-            var dst = new Terrain(4, dstMinX, dstMinZ, dstMaxX, dstMaxZ);
+            var dst = new Terrain(targetVersion, dstMinX, dstMinZ, dstMaxX, dstMaxZ);
             int numCols = 3 * srcCluster;
 
             for (int ty = 0; ty < srcTileH; ty++)
@@ -563,6 +613,90 @@ namespace BZ2TerrainEditor
                             dst.AlphaMap3[x, y] = (byte)RoundClamp(dA3[idx]);
                         }
                     }
+
+                    // Cluster-level tile/layer settings map 1:1 between BZ2 and BZCC (same cluster grid).
+                    dst.InfoMap[tx, ty] = src.InfoMap[tx, ty];
+                    for (int l = 0; l < TILE_LAYERS; l++)
+                        dst.LayerConfig[l, tx, ty] = src.LayerConfig[l, tx, ty];
+                }
+            }
+
+            dst.UpdateMinMax();
+            return dst;
+        }
+
+        /// <summary>
+        /// Converts this BZCC (version &gt;= 4) terrain to a BZ2 (version 0-3) terrain by decimating
+        /// each 16x16 cluster down to a 4x4 cluster (the cluster count is unchanged): every 4x4 block
+        /// of source vertices is averaged into one destination vertex. This is the resolution-inverse
+        /// of <see cref="UpsampleToBZCC"/> and is lossy (detail within each 4x4 block is discarded).
+        /// Height, color, and the three alpha layers are averaged; cell types take the block's
+        /// top-left value; per-cluster tile/layer settings map 1:1.
+        /// </summary>
+        public static Terrain DownsampleToBZ2(Terrain src, uint targetVersion = 0)
+        {
+            if (src.Version < 4)
+                throw new ArgumentException("Source terrain must be BZCC (version >= 4).", nameof(src));
+            if (targetVersion > 3)
+                throw new ArgumentOutOfRangeException(nameof(targetVersion), targetVersion, "Target must be a BZ2 version (0-3).");
+
+            int srcCluster = 16;                       // BZCC
+            int dstCluster = 4;                        // BZ2
+            int factor = srcCluster / dstCluster;      // 4
+
+            int srcW = src.Width, srcH = src.Height;
+            int dstW = srcW / factor, dstH = srcH / factor;
+            int tileW = dstW / dstCluster;             // == srcW / 16
+            int tileH = dstH / dstCluster;             // == srcH / 16
+
+            // Grid bounds scale down by `factor` (e.g. +/-1024 -> +/-256); stays within Int16 range.
+            short dstMinX = (short)((int)src.GridMinX / factor);
+            short dstMinZ = (short)((int)src.GridMinZ / factor);
+            short dstMaxX = (short)((int)src.GridMaxX / factor);
+            short dstMaxZ = (short)((int)src.GridMaxZ / factor);
+
+            var dst = new Terrain(targetVersion, dstMinX, dstMinZ, dstMaxX, dstMaxZ);
+            float n = factor * factor;
+
+            for (int ty = 0; ty < tileH; ty++)
+            {
+                for (int tx = 0; tx < tileW; tx++)
+                {
+                    for (int gy = 0; gy < dstCluster; gy++)
+                    {
+                        for (int gx = 0; gx < dstCluster; gx++)
+                        {
+                            int sx0 = tx * srcCluster + gx * factor;
+                            int sy0 = ty * srcCluster + gy * factor;
+                            float h = 0, r = 0, g = 0, b = 0, a1 = 0, a2 = 0, a3 = 0;
+                            for (int dy = 0; dy < factor; dy++)
+                                for (int dx = 0; dx < factor; dx++)
+                                {
+                                    int sx = sx0 + dx, sy = sy0 + dy;
+                                    h += src.HeightMapFloat[sx, sy];
+                                    r += src.ColorMap[sx, sy].R;
+                                    g += src.ColorMap[sx, sy].G;
+                                    b += src.ColorMap[sx, sy].B;
+                                    a1 += src.AlphaMap1[sx, sy];
+                                    a2 += src.AlphaMap2[sx, sy];
+                                    a3 += src.AlphaMap3[sx, sy];
+                                }
+
+                            int x = tx * dstCluster + gx, y = ty * dstCluster + gy;
+                            dst.HeightMap[x, y] = (short)(h / n);
+                            dst.HeightMapFloat[x, y] = h / n;
+                            dst.ColorMap[x, y] = new RGB((byte)(r / n), (byte)(g / n), (byte)(b / n));
+                            dst.AlphaMap1[x, y] = (byte)(a1 / n);
+                            dst.AlphaMap2[x, y] = (byte)(a2 / n);
+                            dst.AlphaMap3[x, y] = (byte)(a3 / n);
+                            dst.CellMap[x, y] = src.CellMap[sx0, sy0];
+                        }
+                    }
+
+                    // Cluster-level data maps 1:1 between BZ2 and BZCC (same tile grid).
+                    dst.InfoMap[tx, ty] = src.InfoMap[tx, ty];
+                    for (int l = 0; l < TILE_LAYERS; l++)
+                        dst.LayerConfig[l, tx, ty] = src.LayerConfig[l, tx, ty];
                 }
             }
 

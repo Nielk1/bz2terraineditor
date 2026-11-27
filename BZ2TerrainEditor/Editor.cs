@@ -1609,9 +1609,20 @@ namespace BZ2TerrainEditor
 
             SaveFileDialog dialog = new SaveFileDialog();
             dialog.Filter = terrainFileFilter;
-            if (dialog.ShowDialog() == DialogResult.OK)
+            if (dialog.ShowDialog() != DialogResult.OK)
+                return;
+
+            string filePath = dialog.FileName;
+
+            // Ask which TER version to write as (mirrors the version choice when creating a new
+            // terrain). The in-memory terrain keeps its own version; only the saved file uses the
+            // chosen one (resampling happens only in the save path).
+            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version))
             {
-                string filePath = dialog.FileName;
+                if (versionDialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                uint targetVersion = versionDialog.TargetVersion;
                 this.currentFile = new FileInfo(filePath);
                 this.Cursor = Cursors.WaitCursor;
 
@@ -1620,7 +1631,7 @@ namespace BZ2TerrainEditor
                     Exception saveError = null;
                     try
                     {
-                        this.terrain.Write(filePath);
+                        this.terrain.Write(filePath, targetVersion);
                     }
                     catch (Exception ex)
                     {
