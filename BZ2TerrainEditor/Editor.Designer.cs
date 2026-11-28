@@ -35,6 +35,7 @@
             menuFileOpen = new ToolStripMenuItem();
             menuFileSave = new ToolStripMenuItem();
             menuFileSaveAs = new ToolStripMenuItem();
+            menuFileExportAsVersion = new ToolStripMenuItem();
             menuFileSeperator1 = new ToolStripSeparator();
             menuFileExit = new ToolStripMenuItem();
             menuHelp = new ToolStripMenuItem();
@@ -276,7 +277,7 @@
             // 
             // menuFile
             // 
-            menuFile.DropDownItems.AddRange(new ToolStripItem[] { menuFileNew, menuFileOpen, menuFileSave, menuFileSaveAs, menuFileSeperator1, menuFileExit });
+            menuFile.DropDownItems.AddRange(new ToolStripItem[] { menuFileNew, menuFileOpen, menuFileSave, menuFileSaveAs, menuFileExportAsVersion, menuFileSeperator1, menuFileExit });
             menuFile.Name = "menuFile";
             menuFile.Size = new Size(37, 20);
             menuFile.Text = "&File";
@@ -312,6 +313,14 @@
             menuFileSaveAs.Size = new Size(123, 22);
             menuFileSaveAs.Text = "&Save As...";
             menuFileSaveAs.Click += saveAsTerrain;
+            // 
+            // menuFileExportAsVersion
+            // 
+            menuFileExportAsVersion.Image = Properties.Resources.disks_black;
+            menuFileExportAsVersion.Name = "menuFileExportAsVersion";
+            menuFileExportAsVersion.Size = new Size(123, 22);
+            menuFileExportAsVersion.Text = "&Export As Version...";
+            menuFileExportAsVersion.Click += exportAsVersion;
             // 
             // menuFileSeperator1
             // 
@@ -2125,6 +2134,7 @@
 		private System.Windows.Forms.ToolStripMenuItem menuFileOpen;
 		private System.Windows.Forms.ToolStripMenuItem menuFileSave;
 		private System.Windows.Forms.ToolStripMenuItem menuFileSaveAs;
+		private System.Windows.Forms.ToolStripMenuItem menuFileExportAsVersion;
 		private System.Windows.Forms.ToolStripSeparator menuFileSeperator1;
 		private System.Windows.Forms.ToolStripMenuItem menuFileExit;
 		private System.Windows.Forms.PictureBox heightMapPreview;

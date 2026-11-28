@@ -1617,7 +1617,7 @@ namespace BZ2TerrainEditor
             // Ask which TER version to write as (mirrors the version choice when creating a new
             // terrain). The in-memory terrain keeps its own version; only the saved file uses the
             // chosen one (resampling happens only in the save path).
-            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version))
+            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version, VersionScope.SameFamily))
             {
                 if (versionDialog.ShowDialog() != DialogResult.OK)
                     return;
@@ -1648,6 +1648,61 @@ namespace BZ2TerrainEditor
                         }
                         this.changed = false;
                         this.updateTitle();
+                    });
+                });
+            }
+        }
+
+        private void exportAsVersion(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            SaveFileDialog dialog = new SaveFileDialog();
+            dialog.Filter = terrainFileFilter;
+            if (dialog.ShowDialog() != DialogResult.OK)
+                return;
+
+            string filePath = dialog.FileName;
+
+            // Cross-family conversion (BZ2 <-> BZCC) is a lossy resampling. This writes a
+            // converted COPY to the chosen path and leaves the current window untouched:
+            // currentFile, the working version, and the dirty flag all stay as they were, so
+            // the window never re-homes to a file that doesn't match its in-memory terrain.
+            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version, VersionScope.OtherFamily))
+            {
+                if (versionDialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                uint targetVersion = versionDialog.TargetVersion;
+                this.Cursor = Cursors.WaitCursor;
+
+                Task.Run(() =>
+                {
+                    Exception exportError = null;
+                    try
+                    {
+                        this.terrain.Write(filePath, targetVersion);
+                    }
+                    catch (Exception ex)
+                    {
+                        exportError = ex;
+                    }
+
+                    this.BeginInvoke((Action)delegate
+                    {
+                        this.Cursor = Cursors.Default;
+                        if (exportError != null)
+                        {
+                            MessageBox.Show(exportError.ToString(), "Failed to export terrain.");
+                            return;
+                        }
+                        string dirtyNote = this.changed ? " (with unsaved changes)" : string.Empty;
+                        MessageBox.Show(
+                            string.Format(
+                                "Exported a converted copy as version {0} to \"{1}\".\r\n\r\nThis is a lossy conversion; the current window is unchanged (still version {2}{3}).",
+                                targetVersion, Path.GetFileName(filePath), this.terrain.Version, dirtyNote),
+                            "Exported terrain", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     });
                 });
             }
