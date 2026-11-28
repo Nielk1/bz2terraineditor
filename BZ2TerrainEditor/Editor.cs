@@ -1735,6 +1735,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.heightMapPreview.Image, "Height Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.heightMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2261,6 +2263,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.colorMapPreview.Image, "Color Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.colorMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2311,6 +2315,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.normalMapPreview.Image, "Normal Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.normalMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2369,6 +2375,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.cellMapPreview.Image, "Cell Type Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.cellMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2533,6 +2541,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.alphaMap1Preview.Image, "Alpha Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.alphaMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2577,6 +2587,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.alphaMap2Preview.Image, "Alpha Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.alphaMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2621,6 +2633,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.alphaMap3Preview.Image, "Alpha Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.alphaMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2690,6 +2704,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap0Preview.Image, "Tile Map (Layer 0)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap0Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2714,6 +2730,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap1Preview.Image, "Tile Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2737,6 +2755,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap2Preview.Image, "Tile Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2760,6 +2780,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap3Preview.Image, "Tile Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2819,6 +2841,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.rotationMap0Preview.Image, "Rotation Map (Layer 0)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap0Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2842,6 +2866,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.rotationMap1Preview.Image, "Rotation Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2865,6 +2891,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.rotationMap2Preview.Image, "Rotation Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2888,6 +2916,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.rotationMap3Preview.Image, "Rotation Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2943,6 +2973,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.flipMap0Preview.Image, "Flip Map (Layer 0)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap0Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2966,6 +2998,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.flipMap1Preview.Image, "Flip Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2989,6 +3023,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.flipMap2Preview.Image, "Flip Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3012,6 +3048,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.flipMap3Preview.Image, "Flip Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3069,6 +3107,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.scaleMap0Preview.Image, "Scale Map (Layer 0)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap0Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3092,6 +3132,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.scaleMap1Preview.Image, "Scale Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3115,6 +3157,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.scaleMap2Preview.Image, "Scale Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3138,6 +3182,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.scaleMap3Preview.Image, "Scale Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3195,6 +3241,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.uvModeMap0Preview.Image, "UV Mode Map (Layer 0)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap0Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3218,6 +3266,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.uvModeMap1Preview.Image, "UV Mode Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3241,6 +3291,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.uvModeMap2Preview.Image, "UV Mode Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3264,6 +3316,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.uvModeMap3Preview.Image, "UV Mode Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3291,6 +3345,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileAverageHeightPreview.Image, "Cluster Average Height Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileAverageHeightPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3301,6 +3357,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileFlatnessPreview.Image, "Cluster Flatness Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileFlatnessPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3311,6 +3369,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileFlatZones.Image, "Cluster Flat Zones Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileFlatZones.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -3321,6 +3381,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileFlatZoneIDs.Image, "Cluster Flat Zones ID Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileFlatZoneIDs.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
