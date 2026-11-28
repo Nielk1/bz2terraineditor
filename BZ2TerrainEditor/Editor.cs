@@ -1669,7 +1669,7 @@ namespace BZ2TerrainEditor
             // converted COPY to the chosen path and leaves the current window untouched:
             // currentFile, the working version, and the dirty flag all stay as they were, so
             // the window never re-homes to a file that doesn't match its in-memory terrain.
-            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version, VersionScope.OtherFamily))
+            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version, VersionScope.AnyFamily))
             {
                 if (versionDialog.ShowDialog() != DialogResult.OK)
                     return;
@@ -1700,7 +1700,7 @@ namespace BZ2TerrainEditor
                         string dirtyNote = this.changed ? " (with unsaved changes)" : string.Empty;
                         MessageBox.Show(
                             string.Format(
-                                "Exported a converted copy as version {0} to \"{1}\".\r\n\r\nThis is a lossy conversion; the current window is unchanged (still version {2}{3}).",
+                                "Exported a converted copy as version {0} to \"{1}\".\r\n\r\nThe current window is unchanged (still version {2}{3}).",
                                 targetVersion, Path.GetFileName(filePath), this.terrain.Version, dirtyNote),
                             "Exported terrain", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     });
