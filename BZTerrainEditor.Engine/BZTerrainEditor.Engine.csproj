@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BZTerrainEditor.Engine</RootNamespace>
+    <Description>UI-independent node graph engine for BZTerrainEditor: typed ports, pull-based concurrent evaluation with cancellation and input-based caching, and workflow (de)serialization.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Deps\BZMapTools\BZMapTools\BZMapTools.csproj" />
+  </ItemGroup>
+
+</Project>

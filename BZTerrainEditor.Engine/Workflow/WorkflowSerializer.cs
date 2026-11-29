@@ -1,0 +1,215 @@
+using System.Drawing;
+using System.Globalization;
+using System.Text.Json;
+using BZTerrainEditor.Engine.Core;
+using BZTerrainEditor.Engine.Nodes;
+
+namespace BZTerrainEditor.Engine.Workflow;
+
+/// <summary>JSON (de)serialization of workflows (nodes, parameters, connections, globals).</summary>
+public static class WorkflowSerializer
+{
+    public const string FormatId = "bzter.workflow/1";
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private sealed class WorkflowDoc
+    {
+        public string Format { get; set; } = FormatId;
+        public string? Name { get; set; }
+        public List<GlobalDoc> Globals { get; set; } = new();
+        public List<NodeDoc> Nodes { get; set; } = new();
+        public List<ConnectionDoc> Connections { get; set; } = new();
+    }
+
+    private sealed class GlobalDoc
+    {
+        public string Name { get; set; } = "";
+        public string Type { get; set; } = "String";
+        public string? Value { get; set; }
+    }
+
+    private sealed class NodeDoc
+    {
+        public string Id { get; set; } = "";
+        public string Type { get; set; } = "";
+        public float X { get; set; }
+        public float Y { get; set; }
+        public Dictionary<string, string> Params { get; set; } = new();
+    }
+
+    private sealed class ConnectionDoc
+    {
+        public string From { get; set; } = "";
+        public string To { get; set; } = "";
+    }
+
+    public static string Serialize(Graph graph)
+    {
+        if (graph is null) throw new ArgumentNullException(nameof(graph));
+        var doc = new WorkflowDoc { Name = graph.Name };
+
+        foreach (var global in graph.Globals)
+            doc.Globals.Add(new GlobalDoc
+            {
+                Name = global.Name,
+                Type = global.DataType.Name,
+                Value = ValueToText(global.Value),
+            });
+
+        foreach (var node in graph.Nodes)
+        {
+            var nodeDoc = new NodeDoc
+            {
+                Id = node.Id,
+                Type = node.Type.Id,
+                X = node.Position.X,
+                Y = node.Position.Y,
+            };
+            foreach (var spec in node.Type.Parameters)
+            {
+                var raw = node.GetRawParameter(spec.Name);
+                if (raw is not null)
+                    nodeDoc.Params[spec.Name] = ValueToText(raw);
+            }
+            doc.Nodes.Add(nodeDoc);
+        }
+
+        foreach (var connection in graph.Connections)
+            doc.Connections.Add(new ConnectionDoc
+            {
+                From = connection.Source.FullName,
+                To = connection.Target.FullName,
+            });
+
+        return JsonSerializer.Serialize(doc, Options);
+    }
+
+    public static Graph Deserialize(string json, NodeRegistry registry)
+    {
+        if (json is null) throw new ArgumentNullException(nameof(json));
+        if (registry is null) throw new ArgumentNullException(nameof(registry));
+
+        var doc = JsonSerializer.Deserialize<WorkflowDoc>(json, Options)
+                  ?? throw new InvalidWorkflowException("Workflow file is empty.");
+        if (!string.Equals(doc.Format, FormatId, StringComparison.Ordinal))
+            throw new InvalidWorkflowException($"Unsupported workflow format '{doc.Format}' (expected '{FormatId}').");
+
+        var graph = new Graph { Name = doc.Name };
+
+        foreach (var globalDoc in doc.Globals)
+        {
+            if (string.IsNullOrWhiteSpace(globalDoc.Name))
+                throw new InvalidWorkflowException("A global variable is missing its name.");
+            var type = TypeByName(globalDoc.Type)
+                ?? throw new InvalidWorkflowException($"Unknown global variable type '{globalDoc.Type}'.");
+            graph.Globals.Add(new GlobalVariable
+            {
+                Name = globalDoc.Name,
+                DataType = type,
+                Value = globalDoc.Value is null ? null : ParseValue(globalDoc.Value, type),
+            });
+        }
+
+        foreach (var nodeDoc in doc.Nodes)
+        {
+            if (string.IsNullOrWhiteSpace(nodeDoc.Id))
+                throw new InvalidWorkflowException("A node is missing its id.");
+            var node = registry.Get(nodeDoc.Type).Create();
+            node.Id = nodeDoc.Id;
+            node.Position = new PointF(nodeDoc.X, nodeDoc.Y);
+            graph.AddNode(node);
+            foreach (var spec in node.Type.Parameters)
+            {
+                if (nodeDoc.Params.TryGetValue(spec.Name, out var text) && text != "null")
+                    node.SetParameter(spec.Name, ParseParameter(text, spec.DataType));
+            }
+        }
+
+        foreach (var connectionDoc in doc.Connections)
+        {
+            if (!TryResolveEndpoint(connectionDoc.From, graph, out var source, expectInput: false))
+                throw new InvalidWorkflowException($"Unknown connection source '{connectionDoc.From}'.");
+            if (!TryResolveEndpoint(connectionDoc.To, graph, out var target, expectInput: true))
+                throw new InvalidWorkflowException($"Unknown connection target '{connectionDoc.To}'.");
+            graph.Connect((OutputPort)source, (InputPort)target);
+        }
+
+        graph.Validate();
+        return graph;
+    }
+
+    public static void Save(Graph graph, string path) => File.WriteAllText(path, Serialize(graph));
+
+    public static Graph Load(string path, NodeRegistry registry) => Deserialize(File.ReadAllText(path), registry);
+
+    private static bool TryResolveEndpoint(string? endpoint, Graph graph, out Port port, bool expectInput)
+    {
+        port = null!;
+        if (string.IsNullOrEmpty(endpoint)) return false;
+        var dot = endpoint.IndexOf('.');
+        if (dot <= 0 || dot == endpoint.Length - 1) return false;
+        var nodeId = endpoint[..dot];
+        var portName = endpoint[(dot + 1)..];
+        Node node;
+        try { node = graph[nodeId]; }
+        catch (NodeNotFoundException) { return false; }
+        Port found;
+        try { found = node.GetPort(portName); }
+        catch (PortNotFoundException) { return false; }
+        if (expectInput && found is not InputPort) return false;
+        if (!expectInput && found is not OutputPort) return false;
+        port = found;
+        return true;
+    }
+
+    private static string ValueToText(object? value) => value switch
+    {
+        null => "null",
+        GlobalReference reference => reference.ToString(),
+        string s => s,
+        bool b => b ? "true" : "false",
+        Enum e => e.ToString(),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
+    };
+
+    private static object ParseValue(string text, Type type)
+    {
+        if (type == typeof(string)) return text;
+        if (type == typeof(bool)) return bool.Parse(text);
+        if (type.IsEnum) return Enum.Parse(type, text, ignoreCase: true);
+        return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+    }
+
+    private static object? ParseParameter(string text, Type type)
+    {
+        if (text.Length > 0 && text[0] == '$' && type == typeof(string))
+            return new GlobalReference(text[1..]);
+        return ParseValue(text, type);
+    }
+
+    private static readonly Dictionary<string, Type> KnownTypes = new(StringComparer.Ordinal)
+    {
+        ["String"] = typeof(string),
+        ["Int32"] = typeof(int),
+        ["Int64"] = typeof(long),
+        ["Int16"] = typeof(short),
+        ["UInt16"] = typeof(ushort),
+        ["Int8"] = typeof(sbyte),
+        ["UInt8"] = typeof(byte),
+        ["UInt32"] = typeof(uint),
+        ["UInt64"] = typeof(ulong),
+        ["Single"] = typeof(float),
+        ["Double"] = typeof(double),
+        ["Boolean"] = typeof(bool),
+        ["Decimal"] = typeof(decimal),
+        ["Char"] = typeof(char),
+        ["PreviewColorMode"] = typeof(PreviewColorMode),
+    };
+
+    private static Type? TypeByName(string name) => KnownTypes.TryGetValue(name, out var type) ? type : null;
+}

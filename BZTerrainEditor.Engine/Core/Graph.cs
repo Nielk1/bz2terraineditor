@@ -1,0 +1,132 @@
+namespace BZTerrainEditor.Engine.Core;
+
+/// <summary>A set of nodes and typed connections between them (a workflow).</summary>
+public sealed class Graph
+{
+    public string? Name { get; set; }
+    public List<GlobalVariable> Globals { get; } = new();
+    public List<Node> Nodes { get; } = new();
+    public List<Connection> Connections { get; } = new();
+
+    /// <summary>Looks up a node by id, throwing when absent.</summary>
+    public Node this[string id]
+        => Nodes.FirstOrDefault(n => string.Equals(n.Id, id, StringComparison.Ordinal))
+           ?? throw new NodeNotFoundException(id);
+
+    /// <summary>Adds a node, assigning it a unique id ("n1", "n2", ...) when it has none.</summary>
+    public Node AddNode(Node node)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        if (node.Graph is not null && !ReferenceEquals(node.Graph, this))
+            node.Graph.RemoveNode(node);
+        if (string.IsNullOrEmpty(node.Id))
+            node.Id = NextFreeId();
+        if (Nodes.Any(n => string.Equals(n.Id, node.Id, StringComparison.Ordinal)))
+            throw new DuplicateNodeIdException(node.Id);
+        Nodes.Add(node);
+        node.Graph = this;
+        return node;
+    }
+
+    private string NextFreeId()
+    {
+        for (int i = 1; ; i++)
+        {
+            var id = "n" + i;
+            if (!Nodes.Any(n => string.Equals(n.Id, id, StringComparison.Ordinal)))
+                return id;
+        }
+    }
+
+    /// <summary>Removes a node and any connections touching it.</summary>
+    public void RemoveNode(Node node)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        foreach (var connection in Connections.Where(c => c.SourceNode == node || c.TargetNode == node).ToList())
+            RemoveConnectionInternal(connection);
+        Nodes.Remove(node);
+        node.Graph = null;
+    }
+
+    /// <summary>
+    /// Connects <paramref name="source"/> to <paramref name="target"/>.
+    /// Rejects type mismatches and cycles; replaces any existing connection feeding the target.
+    /// </summary>
+    public Connection Connect(OutputPort source, InputPort target)
+    {
+        if (source is null) throw new ArgumentNullException(nameof(source));
+        if (target is null) throw new ArgumentNullException(nameof(target));
+        if (source.DataType != target.DataType)
+            throw new TypeMismatchException(source, target);
+
+        var from = source.Owner;
+        var to = target.Owner;
+        if (from == to)
+            throw new CycleException(from, to);
+        if (CanReach(to, from))
+            throw new CycleException(from, to);
+
+        if (target.Upstream is { } previous)
+        {
+            previous.Downstream = null;
+            target.Upstream = null;
+            Connections.RemoveAll(c => c.Source == previous && c.Target == target);
+        }
+
+        var connection = new Connection(source, target);
+        source.Downstream = target;
+        target.Upstream = source;
+        Connections.Add(connection);
+        return connection;
+    }
+
+    /// <summary>Removes the connection feeding <paramref name="target"/>, if any.</summary>
+    public void Disconnect(InputPort target)
+    {
+        if (target?.Upstream is { } upstream)
+        {
+            upstream.Downstream = null;
+            target.Upstream = null;
+            Connections.RemoveAll(c => c.Source == upstream && c.Target == target);
+        }
+    }
+
+    private void RemoveConnectionInternal(Connection connection)
+    {
+        connection.Source.Downstream = null;
+        connection.Target.Upstream = null;
+        Connections.Remove(connection);
+    }
+
+    /// <summary>Whether <paramref name="to"/> is reachable from <paramref name="from"/> following data flow.</summary>
+    internal static bool CanReach(Node from, Node to)
+    {
+        var seen = new HashSet<Node>();
+        var queue = new Queue<Node>();
+        queue.Enqueue(from);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!seen.Add(current)) continue;
+            foreach (var port in current.Outputs)
+            {
+                var next = (port as OutputPort)?.Downstream?.Owner;
+                if (next is null) continue;
+                if (ReferenceEquals(next, to)) return true;
+                if (seen.Add(next)) queue.Enqueue(next);
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Validates the whole graph (connection types and acyclicity), throwing on the first problem.</summary>
+    public void Validate()
+    {
+        foreach (var connection in Connections)
+            if (connection.Source.DataType != connection.Target.DataType)
+                throw new TypeMismatchException(connection.Source, connection.Target);
+        foreach (var node in Nodes)
+            if (CanReach(node, node))
+                throw new CycleException(node, node);
+    }
+}
