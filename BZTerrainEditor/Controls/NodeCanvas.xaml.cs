@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -19,7 +20,9 @@ namespace BZTerrainEditor.Controls;
 public partial class NodeCanvas : UserControl
 {
     // --- node geometry (kept deterministic so connection anchors line up with the rendered pins) ---
-    private const double NodeWidth = 200;
+    private const double MinNodeWidth = 200;  // a node's default size is its minimum (it can only widen)
+    private const double GripWidth = 8;       // width of the right-edge resize handle
+    private const double PinColumnWidth = 16; // column holding a pin; its centre is the connection anchor
     private const double HeaderHeight = 30;
     private const double RowHeight = 24;
     private const double PinDiameter = 12;
@@ -172,8 +175,8 @@ public partial class NodeCanvas : UserControl
         var node = port.Node;
         double y = node.Y + HeaderHeight + port.Index * RowHeight + RowHeight / 2.0;
         double x = port.IsInput
-            ? node.X + PinDiameter / 2.0
-            : node.X + NodeWidth - PinDiameter / 2.0;
+            ? node.X + PinColumnWidth / 2.0
+            : node.X + node.Width - GripWidth - PinColumnWidth / 2.0;
         return new Point(x, y);
     }
 
@@ -208,8 +211,19 @@ public partial class NodeCanvas : UserControl
     private Border BuildNodeBorder(ObservableNode node)
     {
         int maxRows = Math.Max(node.Inputs.Count, node.Outputs.Count);
-        double height = HeaderHeight + Math.Max(1, maxRows) * RowHeight + 8;
-        var content = new Canvas { Width = NodeWidth, Height = height };
+        int portRows = Math.Max(1, maxRows);
+
+        // Content: fixed pin columns hug the left/right edges while the two star columns hold the
+        // labels and absorb width changes. Because the pins live in edge columns, widening (or
+        // narrowing) the node automatically re-hugs them to the edges — no manual re-positioning.
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PinColumnWidth) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PinColumnWidth) });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
+        for (int i = 0; i < portRows; i++)
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
 
         var header = new TextBlock
         {
@@ -217,41 +231,80 @@ public partial class NodeCanvas : UserControl
             Foreground = HeaderBrush,
             FontWeight = FontWeights.Bold,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Width = NodeWidth - 20
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 10, 0),
+            ToolTip = node.Title
         };
-        Canvas.SetLeft(header, 10);
-        Canvas.SetTop(header, 8);
+        Grid.SetColumn(header, 0);
+        Grid.SetColumnSpan(header, 4);
         content.Children.Add(header);
 
         foreach (var port in node.Inputs)
         {
-            double top = HeaderHeight + port.Index * RowHeight;
-            BuildPin(content, port, InputPinBrush, PinDiameter / 2.0, top + RowHeight / 2.0);
-            AddPortLabel(content, port, PinDiameter + 8, top + 4, NodeWidth / 2 - PinDiameter - 14);
+            int row = 1 + port.Index;
+            var pin = BuildPinPanel(port, InputPinBrush);
+            Grid.SetRow(pin, row);
+            Grid.SetColumn(pin, 0);
+            content.Children.Add(pin);
+
+            var label = BuildPortLabel(port, HorizontalAlignment.Left, new Thickness(8, 0, 0, 0));
+            Grid.SetRow(label, row);
+            Grid.SetColumn(label, 1);
+            content.Children.Add(label);
         }
 
         foreach (var port in node.Outputs)
         {
-            double top = HeaderHeight + port.Index * RowHeight;
-            BuildPin(content, port, OutputPinBrush, NodeWidth - PinDiameter / 2.0, top + RowHeight / 2.0);
-            AddPortLabel(content, port, NodeWidth / 2 + 8, top + 4, NodeWidth / 2 - 14);
+            int row = 1 + port.Index;
+            var label = BuildPortLabel(port, HorizontalAlignment.Right, new Thickness(0, 0, 8, 0));
+            Grid.SetRow(label, row);
+            Grid.SetColumn(label, 2);
+            content.Children.Add(label);
+
+            var pin = BuildPinPanel(port, OutputPinBrush);
+            Grid.SetRow(pin, row);
+            Grid.SetColumn(pin, 3);
+            content.Children.Add(pin);
         }
+
+        // Outer: the content plus a thin right-edge resize grip.
+        var outer = new Grid();
+        outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(GripWidth) });
+
+        Grid.SetColumn(content, 0);
+        outer.Children.Add(content);
+
+        var grip = new Thumb
+        {
+            Width = GripWidth,
+            Cursor = Cursors.SizeWE,
+            Tag = node,
+            ToolTip = "Drag to resize width",
+            Opacity = 0.2,
+        };
+        grip.DragDelta += OnResizeGripDragDelta;
+        Grid.SetColumn(grip, 1);
+        outer.Children.Add(grip);
 
         return new Border
         {
+            Width = node.Width,
             Background = NodeBackground,
             BorderBrush = NormalBrush,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
-            Child = content,
+            Child = outer,
             Cursor = Cursors.Hand
         };
     }
 
-    private Ellipse BuildPin(Canvas content, ObservablePort port, Brush brush, double centerX, double centerY)
+    private Canvas BuildPinPanel(ObservablePort port, Brush brush)
     {
-        // Generous invisible hit target so the small pins are easy to grab. It carries the mouse
-        // interactions; the visible pin sits on top and does not intercept hit-testing.
+        // A generous invisible hit target (easy to grab) with the visible pin centred on top.
+        // The hit ellipse carries the mouse interactions; the visible pin does not intercept hit-testing.
+        var content = new Canvas { Width = PinHitDiameter, Height = PinHitDiameter };
+
         var hit = new Ellipse
         {
             Width = PinHitDiameter,
@@ -260,8 +313,6 @@ public partial class NodeCanvas : UserControl
             Tag = port,
             Cursor = Cursors.Hand
         };
-        Canvas.SetLeft(hit, centerX - PinHitDiameter / 2.0);
-        Canvas.SetTop(hit, centerY - PinHitDiameter / 2.0);
         hit.MouseLeftButtonDown += OnPinMouseDown;
         hit.MouseMove += OnPinMouseMove;
         hit.MouseLeftButtonUp += OnPinMouseUp;
@@ -276,43 +327,44 @@ public partial class NodeCanvas : UserControl
             StrokeThickness = 1,
             IsHitTestVisible = false
         };
-        Canvas.SetLeft(pin, centerX - PinDiameter / 2.0);
-        Canvas.SetTop(pin, centerY - PinDiameter / 2.0);
+        Canvas.SetLeft(pin, (PinHitDiameter - PinDiameter) / 2.0);
+        Canvas.SetTop(pin, (PinHitDiameter - PinDiameter) / 2.0);
         content.Children.Add(pin);
 
-        return hit;
+        content.HorizontalAlignment = HorizontalAlignment.Center;
+        content.VerticalAlignment = VerticalAlignment.Center;
+        return content;
     }
 
-    private static void AddPortLabel(Canvas content, ObservablePort port, double left, double top, double width)
+    private static FrameworkElement BuildPortLabel(ObservablePort port, HorizontalAlignment alignment, Thickness margin)
     {
-        double nameWidth = width * 0.6;
-        double typeWidth = Math.Max(0, width - nameWidth - 2);
         var muted = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x92));
+        var tip = $"{port.Name} : {TypeDisplay.Name(port.DataType)}";
         var name = new TextBlock
         {
             Text = port.Name,
             Foreground = Brushes.White,
-            Width = nameWidth,
+            MaxWidth = 140,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = tip
         };
         var type = new TextBlock
         {
             Text = TypeDisplay.Name(port.DataType),
             Foreground = muted,
             FontSize = 10,
-            Width = typeWidth,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
+            ToolTip = tip
         };
-        var tip = $"{port.Name} : {TypeDisplay.Name(port.DataType)}";
-        name.ToolTip = tip;
-        type.ToolTip = tip;
-        Canvas.SetLeft(name, left);
-        Canvas.SetTop(name, top);
-        Canvas.SetLeft(type, left + nameWidth);
-        Canvas.SetTop(type, top);
-        content.Children.Add(name);
-        content.Children.Add(type);
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = alignment,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = margin,
+            Children = { name, type }
+        };
     }
 
     private Path AddConnectionVisual(ObservableConnection connection)
@@ -367,6 +419,11 @@ public partial class NodeCanvas : UserControl
             border.BorderBrush = node.IsSelected ? SelectedBrush : NormalBrush;
             border.BorderThickness = new Thickness(node.IsSelected ? 2 : 1);
         }
+        else if (e.PropertyName == nameof(ObservableNode.Width))
+        {
+            border.Width = node.Width;
+            RefreshConnections();
+        }
     }
 
     // ---------- pan & zoom ----------
@@ -415,6 +472,7 @@ public partial class NodeCanvas : UserControl
     private void OnNodeMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Border border || border.Tag is not ObservableNode node) return;
+        if (IsResizeGrip(e.OriginalSource)) return;   // pressing the grip resizes; don't move the node
         e.Handled = true;
         if (_graph is not null) _graph.SelectedNode = node;
         _isDraggingNode = true;
@@ -442,6 +500,28 @@ public partial class NodeCanvas : UserControl
         _isDraggingNode = false;
         _dragNode = null;
         e.Handled = true;
+    }
+
+    // ---------- node resizing ----------
+
+    /// <summary>Widens/narrows a node via its right-edge grip, floored at its default (minimum) width.</summary>
+    private void OnResizeGripDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (sender is not Thumb grip || grip.Tag is not ObservableNode node) return;
+        double delta = e.HorizontalChange / scale.ScaleX;
+        node.Width = Math.Max(MinNodeWidth, node.Width + delta);
+    }
+
+    /// <summary>True when the mouse press started on a node's resize grip (so a move is not also started).</summary>
+    private static bool IsResizeGrip(object? source)
+    {
+        var el = source as DependencyObject;
+        while (el is not null)
+        {
+            if (el is Thumb thumb && thumb.Tag is ObservableNode) return true;
+            el = VisualTreeHelper.GetParent(el);
+        }
+        return false;
     }
 
     // ---------- drag to connect ----------

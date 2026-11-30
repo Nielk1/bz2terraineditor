@@ -61,6 +61,7 @@ public sealed class ObservableNode : INotifyPropertyChanged
 {
     private double _x;
     private double _y;
+    private double _width = 200;
     private bool _isSelected;
     private string? _title;
 
@@ -142,6 +143,21 @@ public sealed class ObservableNode : INotifyPropertyChanged
             if (_isSelected == value) return;
             _isSelected = value;
             OnPropertyChanged(nameof(IsSelected));
+        }
+    }
+
+    /// <summary>
+    /// Editor node width in graph space (default 200). A node can be widened beyond its
+    /// default but not made narrower than it, so the default size acts as the minimum.
+    /// </summary>
+    public double Width
+    {
+        get => _width;
+        set
+        {
+            if (Math.Abs(_width - value) <= double.Epsilon) return;
+            _width = value;
+            OnPropertyChanged(nameof(Width));
         }
     }
 
