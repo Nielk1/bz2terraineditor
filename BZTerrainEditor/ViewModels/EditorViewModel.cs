@@ -59,8 +59,7 @@ public class EditorViewModel : INotifyPropertyChanged
         RemoveGlobalCommand = new RelayCommand(p => RemoveGlobal(p as GlobalEntry), p => p is GlobalEntry);
         MoveGlobalUpCommand = new RelayCommand(p => MoveGlobal(p as GlobalEntry, -1), p => p is GlobalEntry);
         MoveGlobalDownCommand = new RelayCommand(p => MoveGlobal(p as GlobalEntry, +1), p => p is GlobalEntry);
-        PinParameterCommand = new RelayCommand(p => PinParameter(p as ParameterEditor), p => p is ParameterEditor);
-        UnpinParameterCommand = new RelayCommand(p => UnpinParameter(p as ParameterEditor), p => p is ParameterEditor);
+        TogglePinCommand = new RelayCommand(p => TogglePinParameter(p as ParameterEditor), p => p is ParameterEditor);
         BrowsePathCommand = new RelayCommand(p => BrowsePath(p as ParameterEditor), p => p is ParameterEditor);
 
         NodeTypes = _registry.All
@@ -81,8 +80,7 @@ public class EditorViewModel : INotifyPropertyChanged
     public ICommand RemoveGlobalCommand { get; }
     public ICommand MoveGlobalUpCommand { get; }
     public ICommand MoveGlobalDownCommand { get; }
-    public ICommand PinParameterCommand { get; }
-    public ICommand UnpinParameterCommand { get; }
+    public ICommand TogglePinCommand { get; }
     public ICommand BrowsePathCommand { get; }
 
     // ── Bindable state ─────────────────────────────────────────────────────
@@ -417,11 +415,44 @@ public class EditorViewModel : INotifyPropertyChanged
     }
 
     // ── Pin / unpin / browse (per node parameter) ──────────────────────────
+    private void TogglePinParameter(ParameterEditor? pe)
+    {
+        if (pe is null) return;
+        try
+        {
+            if (pe.IsPinned) UnpinParameter(pe);
+            else PinParameter(pe);
+        }
+        catch (Exception ex)
+        {
+            Status = $"Pin/unpin failed: {ex.Message}";
+            UpdateSelection();
+        }
+        finally
+        {
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
     private void PinParameter(ParameterEditor? pe)
     {
-        if (pe is null || _observable.SelectedNode is not { } node) return;
-        PinParameterTo(node.Node, pe.ParamName, pe.ParamName);
+        if (pe?.Node is not Node node) return;
+        if (pe.IsPinned) { Status = $"'{pe.ParamName}' is already pinned."; return; }
+
+        var spec = node.Type.Parameters.FirstOrDefault(p => p.Name == pe.ParamName);
+        string globalName = $"global_{pe.ParamName}";
+        GlobalVariable g = _graph.Globals.FirstOrDefault(x => string.Equals(x.Name, globalName, StringComparison.OrdinalIgnoreCase))
+            ?? new GlobalVariable { Name = globalName, DataType = spec?.DataType ?? typeof(string), Value = spec?.DefaultValue };
+        if (_graph.Globals.All(x => !string.Equals(x.Name, g.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            _graph.Globals.Add(g);
+            _globals.Add(new GlobalEntry(g));
+        }
+        node.SetParameter(pe.ParamName, new GlobalReference(g.Name));
+        Status = $"'{pe.ParamName}' pinned to global '{g.Name}'.";
+        UpdateSelection();
     }
+
 
     private void PinParameterTo(Node node, string paramName, string globalName)
     {
@@ -441,23 +472,39 @@ public class EditorViewModel : INotifyPropertyChanged
             _globals.Add(new GlobalEntry(existing));
         }
         node.SetParameter(paramName, new GlobalReference(existing.Name));
-        Status = $"'{paramName}' pinned to global '${existing.Name}'.";
+        Status = $"'{paramName}' pinned to global '{existing.Name}'.";
         UpdateSelection();
         CommandManager.InvalidateRequerySuggested();
     }
 
     private void UnpinParameter(ParameterEditor? pe)
     {
-        if (pe is null || _observable.SelectedNode is not { } sel) return;
-        var node = sel.Node;
-        var raw = node.GetRawParameter(pe.ParamName);
-        object? fallback = raw is GlobalReference { } gr
-            ? _graph.Globals.FirstOrDefault(g => g.Name == gr.Name)?.Value
+        if (pe?.Node is not Node node) return;
+        if (!pe.IsPinned) { Status = $"'{pe.ParamName}' is not pinned."; return; }
+
+        var spec = node.Type.Parameters.FirstOrDefault(p => p.Name == pe.ParamName);
+        object? literal = node.GetRawParameter(pe.ParamName) is GlobalReference { } gr
+            ? _graph.Globals.FirstOrDefault(g => string.Equals(g.Name, gr.Name, StringComparison.OrdinalIgnoreCase))?.Value
             : null;
-        node.SetParameter(pe.ParamName, fallback ?? "");
+        if (literal is null) literal = spec?.DefaultValue;
+        if (literal is null) literal = SafeDefault(spec?.DataType ?? typeof(string));
+
+        node.SetParameter(pe.ParamName, literal);
         Status = $"'{pe.ParamName}' unpinned (set to a literal value).";
         UpdateSelection();
-        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private static object SafeDefault(Type t)
+    {
+        if (t == typeof(string)) return string.Empty;
+        if (t.IsEnum && Enum.GetValues(t) is { Length: > 0 } values) return values.GetValue(0);
+        if (t == typeof(double)) return 0.0;
+        if (t == typeof(float)) return 0f;
+        if (t == typeof(bool)) return false;
+        if (t == typeof(int)) return 0;
+        if (t == typeof(long)) return 0L;
+        if (t.IsValueType) return Activator.CreateInstance(t)!;
+        return string.Empty;
     }
 
     private void BrowsePath(ParameterEditor? pe)
@@ -508,6 +555,7 @@ public sealed class ParameterEditor
     public string Description { get; set; } = "";
     public string Text { get; set; } = "";
     public bool IsPinned { get; set; }
+    public string ToggleLabel => IsPinned ? "Unpin" : "Pin";
     public string PinnedTo { get; set; } = "";
     public bool CanBrowse { get; set; }
     public Node? Node { get; set; }

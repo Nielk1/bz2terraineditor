@@ -18,6 +18,18 @@ namespace BZTerrainEditor
     {
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Safety net: turn any uncaught UI-thread exception (e.g. a bad
+            // parameter edit) into a visible message instead of a hard crash.
+            DispatcherUnhandledException += (_, args) =>
+            {
+                MessageBox.Show(
+                    "An unexpected error occurred:\n\n" + args.Exception.Message,
+                    "BZTerrainEditor",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                args.Handled = true;
+            };
+
             NNViewRegistrar.RegisterSplat();
 
             //Locator.CurrentMutable.Register(() => new SideBySideNodeView(), typeof(IViewFor<NodeViewModel>));

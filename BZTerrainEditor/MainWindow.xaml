@@ -287,12 +287,9 @@
                                             <TextBlock Text="{Binding Description}" FontSize="10" Opacity="0.6" TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
-                                                <Button Content="Pin" Width="40" Margin="4,0,0,0"
-                                                        ToolTip="Bind this input to a named global (see the Globals tab)"
-                                                        Command="{Binding DataContext.PinParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}" />
-                                                <Button Content="Unpin" Width="48" Margin="2,0,0,0" ToolTip="Use a literal value instead"
-                                                        Command="{Binding DataContext.UnpinParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                <Button Content="{Binding ToggleLabel}" Width="52" Margin="4,0,0,0"
+                                                        ToolTip="Pin this input to a global (or unpin it)"
+                                                        Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding}" />
                                                 <Button Content="Browse…" Padding="6,0" Margin="2,0,0,0"
                                                         Command="{Binding DataContext.BrowsePathCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
