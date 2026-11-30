@@ -24,7 +24,7 @@ public sealed class ValueNodeType<T> : NodeType
 
     public ValueNodeType(string id, string? name = null) : base(id)
     {
-        _name = name ?? $"Value ({typeof(T).Name})";
+        _name = name ?? $"Value ({TypeDisplay.Name(typeof(T))})";
     }
 
     public override string Name => _name;

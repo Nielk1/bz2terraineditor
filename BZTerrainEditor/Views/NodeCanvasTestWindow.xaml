@@ -1,0 +1,26 @@
+<Window x:Class="BZTerrainEditor.Views.NodeCanvasTestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:controls="clr-namespace:BZTerrainEditor.Controls"
+        mc:Ignorable="d"
+        Title="Node Canvas (Engine) — test" Height="640" Width="980"
+        Background="#FF222222" FontFamily="Segoe UI" FontSize="13" Foreground="White">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#FF2D2D30" Padding="10">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Add TER import" Padding="10,4" Margin="0,0,8,0" Click="OnAddImport" />
+                <Button Content="Add value (float)" Padding="10,4" Margin="0,0,8,0" Click="OnAddValue" />
+                <Button Content="Add extents (float32)" Padding="10,4" Margin="0,0,8,0" Click="OnAddExtents" />
+                <TextBlock Text="path:" VerticalAlignment="Center" Margin="16,0,6,0" />
+                <TextBox x:Name="pathBox" Width="260" VerticalContentAlignment="Center" />
+                <Button Content="Apply to import" Padding="10,4" Margin="6,0,0,0" Click="OnApplyPath" />
+                <Button Content="Reset view" Padding="10,4" Margin="16,0,0,0" Click="OnResetView" />
+                <TextBlock Text="Tip: drag pins to connect, drag nodes, wheel to zoom, drag background to pan."
+                           VerticalAlignment="Center" Margin="16,0,0,0" Foreground="#FFAAAAAA" />
+            </StackPanel>
+        </Border>
+        <controls:NodeCanvas x:Name="canvas" />
+    </DockPanel>
+</Window>

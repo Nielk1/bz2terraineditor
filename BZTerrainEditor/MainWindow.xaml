@@ -1,153 +1,319 @@
-﻿<mah:MetroWindow x:Class="BZTerrainEditor.MainWindow"
+<mah:MetroWindow x:Class="BZTerrainEditor.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:BZTerrainEditor"
-        xmlns:nodenetwork="clr-namespace:NodeNetwork.Views;assembly=NodeNetwork"
-        xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
+        xmlns:controls="clr-namespace:BZTerrainEditor.Controls"
         xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls"
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
-        xmlns:viewModels="clr-namespace:BZTerrainEditor.ViewModels"
-        xmlns:reactiveui="http://reactiveui.net"
-        xmlns:scm="clr-namespace:System.ComponentModel;assembly=WindowsBase"
         mc:Ignorable="d"
-        Title="MainWindow" Height="625" Width="1000" MinHeight="625" MinWidth="1000">
+        Title="BZ Terrain Editor" Height="720" Width="1200" MinHeight="600" MinWidth="900">
+    <mah:MetroWindow.InputBindings>
+        <KeyBinding Key="Delete" Command="{Binding DeleteSelectedCommand}" />
+        <KeyBinding Key="Back" Command="{Binding DeleteSelectedCommand}" />
+    </mah:MetroWindow.InputBindings>
     <mah:MetroWindow.Resources>
-        <CollectionViewSource x:Key="SortedNodeTypes" Source="{Binding GlobalNodeTypes, Source={x:Static viewModels:GlobalNodeManager.Instance}}">
-            <CollectionViewSource.SortDescriptions>
-                <scm:SortDescription PropertyName="Value.Name" />
-            </CollectionViewSource.SortDescriptions>
-        </CollectionViewSource>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!-- Cohesive dark control theme (MahApps Dark.Blue aware) so standard WPF controls
+             don't fall back to the default light "black-on-white" chrome in the dark window. -->
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Gray2}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray4}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Accent2}" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.ThemeBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray4}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}" CornerRadius="3" Margin="3,1">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Gray2}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Gray1}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray4}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CaretBrush" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </mah:MetroWindow.Resources>
-    <DockPanel>
+    <DockPanel TextElement.Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}">
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource MahApps.Brushes.ThemeBackground}" Padding="8">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="New" Padding="10,4" Margin="0,0,6,0" Command="{Binding NewCommand}" />
+                <Button Content="Open…" Padding="10,4" Margin="0,0,6,0" Command="{Binding OpenCommand}" />
+                <Button Content="Save" Padding="10,4" Margin="0,0,6,0" Command="{Binding SaveCommand}" />
+                <Button Content="Save as…" Padding="10,4" Margin="0,0,16,0" Command="{Binding SaveAsCommand}" />
+                <Separator Margin="0,4,10,4" />
+                <Button Content="▶ Run" Padding="12,4" Command="{Binding RunCommand}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource MahApps.Brushes.ThemeBackground}" Padding="10,5">
+            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" />
+        </Border>
+
+        <!-- Body: palette + selection (left) | canvas (center) -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="260" MinWidth="250"/>
-                <!-- Left panel width -->
-                <ColumnDefinition Width="4"/>
-                <!-- Splitter width -->
-                <ColumnDefinition Width="*"/>
-                <!-- Main content -->
+                <ColumnDefinition Width="340" MinWidth="240" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <mah:MetroTabControl TabStripPlacement="Left" Grid.Column="0" TabStripMargin="0,0,5,0">
-                <mah:MetroTabControl.Resources>
-                    <Style TargetType="mah:MetroTabItem">
-                        <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.SemiTransparent}" />
-                        <Style.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Accent}" />
-                            </Trigger>
-                        </Style.Triggers>
+            <!-- Left panel: icon tabs on the left (Nodes palette, Globals work panel, Workflows, Selected inputs) -->
+            <TabControl Grid.Column="0" Margin="8" TabStripPlacement="Left"
+                        Background="{DynamicResource MahApps.Brushes.ThemeBackground}"
+                        Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Foreground" Value="#FFFFFFFF" />
+                        <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                        <Setter Property="Width" Value="56" />
+                        <Setter Property="Height" Value="52" />
+                        <Setter Property="Margin" Value="0,0,0,2" />
+                        <Setter Property="SnapsToDevicePixels" Value="True" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TabItem">
+                                    <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                            BorderBrush="Transparent" BorderThickness="3,0,0,0">
+                                        <ContentPresenter ContentSource="Header"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Opacity" Value="0.85" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="bd" Property="BorderBrush" Value="#FFFFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
                     </Style>
-                </mah:MetroTabControl.Resources>
-                <mah:MetroTabItem ToolTip="Menu">
-                    <mah:MetroTabItem.Header>
-                        <iconPacks:PackIconLucide Kind="Folder"
-                                                  Width="36" Height="36" Padding="2"
-                                                  Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type mah:MetroTabItem}}, Path=Foreground}" />
-                    </mah:MetroTabItem.Header>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <mah:Tile Title="New Workspace" Width="Auto"
-                                      mah:ControlsHelper.MouseOverBorderBrush="{DynamicResource MahApps.Brushes.ThemeForeground}">
-                                <iconPacks:PackIconMaterial Kind="FolderPlusOutline" Width="40" Height="40" Margin="0,-5,0,0" />
-                            </mah:Tile>
-                            <mah:Tile Title="Save Current Workspace" Width="Auto"
-                                      mah:ControlsHelper.MouseOverBorderBrush="{DynamicResource MahApps.Brushes.ThemeForeground}">
-                                <iconPacks:PackIconMaterial Kind="ContentSave" Width="40" Height="40" Margin="0,-5,0,0" />
-                            </mah:Tile>
-                            <mah:Tile Title="Import Workspace" Width="Auto"
-                                      mah:ControlsHelper.MouseOverBorderBrush="{DynamicResource MahApps.Brushes.ThemeForeground}">
-                                <iconPacks:PackIconMaterial Kind="ApplicationImport" Width="40" Height="40" Margin="0,-5,0,0" />
-                            </mah:Tile>
-                            <mah:Tile Title="Export Current Workspace"  Width="Auto"
-                                      mah:ControlsHelper.MouseOverBorderBrush="{DynamicResource MahApps.Brushes.ThemeForeground}">
-                                <iconPacks:PackIconMaterial Kind="ApplicationExport" Width="40" Height="40" Margin="0,-5,0,0" />
-                            </mah:Tile>
-                        </StackPanel>
-                    </ScrollViewer>
-                </mah:MetroTabItem>
-                <mah:MetroTabItem ToolTip="Workflows">
-                    <mah:MetroTabItem.Header>
-                        <iconPacks:PackIconLucide Kind="FolderTree"
-                                                  Width="36" Height="36" Padding="2"
-                                                  Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type mah:MetroTabItem}}, Path=Foreground}" />
-                    </mah:MetroTabItem.Header>
-                </mah:MetroTabItem>
-                <mah:MetroTabItem ToolTip="Nodes">
-                    <mah:MetroTabItem.Header>
-                        <mah:Badged Badge="{Binding GlobalNodeTypes.Count, Source={x:Static viewModels:GlobalNodeManager.Instance}}" BadgePlacementMode="Right">
-                            <iconPacks:PackIconLucide Kind="Workflow"
-                                                  Width="36" Height="36" Padding="2"
-                                                  Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type mah:MetroTabItem}}, Path=Foreground}" />
-                        </mah:Badged>
-                    </mah:MetroTabItem.Header>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Source={StaticResource SortedNodeTypes}}">
+                </TabControl.Resources>
+                <TabItem ToolTip="Nodes — palette of node types to add to the graph">
+                    <TabItem.Header>
+                        <iconPacks:PackIconMaterial Kind="Puzzle" Width="26" Height="26" Margin="0,10" />
+                    </TabItem.Header>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4">
+                        <ItemsControl ItemsSource="{Binding NodeTypes}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button HorizontalContentAlignment="Stretch"
-                                            Margin="4,2"
-                                            Command="{Binding DataContext.NodeCreateCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                            CommandParameter="{Binding Value.Factory}">
-                                        <Button.Content>
-                                            <StackPanel>
-                                                <mah:MetroHeader Header="{Binding Value.Name}" />
-                                                <TextBlock Text="{Binding Value.Description}" />
-                                            </StackPanel>
-                                        </Button.Content>
+                                    <Button Margin="0,0,0,6" HorizontalAlignment="Stretch"
+                                            Command="{Binding DataContext.AddNodeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.7" />
+                                        </StackPanel>
                                     </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                </mah:MetroTabItem>
-                <mah:MetroTabItem ToolTip="Variables">
-                    <mah:MetroTabItem.Header>
-                        <mah:Badged Badge="{Binding GlobalInputs.Count, Source={x:Static viewModels:GlobalVariableManager.Instance}}" BadgePlacementMode="Right">
-                            <iconPacks:PackIconLucide Kind="Variable"
-                                                      Width="36" Height="36" Padding="2"
-                                                      Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type mah:MetroTabItem}}, Path=Foreground}" />
-                        </mah:Badged>
-                    </mah:MetroTabItem.Header>
-                    <!--<xctk:PropertyGrid SelectedObject="{Binding YourObject}"/>-->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding GlobalInputs, Source={x:Static viewModels:GlobalVariableManager.Instance}}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <mah:MetroHeader Header="{Binding EditorId}" />
-                                        <TextBox Text="Name Placeholder" Margin="0,0,0,10"/>
-                                        <reactiveui:ViewModelViewHost ViewModel="{Binding}" />
-                                        <Separator Height="1" Background="Gray" Margin="0,10,0,10" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </mah:MetroTabItem>
-                <mah:MetroTabItem ToolTip="Actions">
-                    <mah:MetroTabItem.Header>
-                        <iconPacks:PackIconMaterial Kind="PlayBoxMultipleOutline"
-                                                    Width="36" Height="36" Padding="2"
-                                                    Foreground="{Binding RelativeSource={RelativeSource AncestorType={x:Type mah:MetroTabItem}}, Path=Foreground}" />
-                    </mah:MetroTabItem.Header>
+                </TabItem>
 
-                </mah:MetroTabItem>
+                <!-- Tab 2: Globals (the work panel) -->
+                <TabItem ToolTip="Globals — named values you can pin node inputs to">
+                    <TabItem.Header>
+                        <iconPacks:PackIconMaterial Kind="Tag" Width="26" Height="26" Margin="0,10" />
+                    </TabItem.Header>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,6,6,2">
+                            <Button Content="＋ Add global" Padding="8,3" Command="{Binding AddGlobalCommand}" />
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Top" Margin="6,0,6,6" Opacity="0.6" TextWrapping="Wrap"
+                                   Text="Pinned inputs — named slots you set here and pin a node input to. They drive the workflow and are saved with it." />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
+                            <ItemsControl ItemsSource="{Binding Globals}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#454545" BorderThickness="0,0,0,1" Padding="0,4,0,6">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                                             VerticalContentAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <Button Content="↑" Width="22" Margin="4,0,0,0" ToolTip="Move up"
+                                                                Command="{Binding DataContext.MoveGlobalUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Content="↓" Width="22" Margin="2,0,0,0" ToolTip="Move down"
+                                                                Command="{Binding DataContext.MoveGlobalDownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Content="×" Width="22" Margin="2,0,0,0" ToolTip="Remove"
+                                                                Command="{Binding DataContext.RemoveGlobalCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="{Binding TypeName}" FontSize="10" Opacity="0.55" Margin="0,2,0,1" />
+                                                <TextBox Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
 
-            </mah:MetroTabControl>
+                <!-- Tab 3: Workflows -->
+                <TabItem ToolTip="Workflows — current file and save / load">
+                    <TabItem.Header>
+                        <iconPacks:PackIconMaterial Kind="FolderMultiple" Width="26" Height="26" Margin="0,10" />
+                    </TabItem.Header>
+                    <StackPanel Margin="6">
+                        <TextBlock Text="Current workflow" Opacity="0.6" Margin="0,0,0,2" />
+                        <TextBlock Text="{Binding FilePath, TargetNullValue='(unsaved)'}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <WrapPanel>
+                            <Button Content="New" Padding="8,3" Margin="0,0,6,6" Command="{Binding NewCommand}" />
+                            <Button Content="Open…" Padding="8,3" Margin="0,0,6,6" Command="{Binding OpenCommand}" />
+                            <Button Content="Save" Padding="8,3" Margin="0,0,6,6" Command="{Binding SaveCommand}" />
+                            <Button Content="Save as…" Padding="8,3" Margin="0,0,6,6" Command="{Binding SaveAsCommand}" />
+                        </WrapPanel>
+                        <TextBlock Opacity="0.6" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="A browsable pool of saved workflows (a folder with your names/descriptions) is planned for the next pass." />
+                    </StackPanel>
+                </TabItem>
+                <!-- Tab 4: Selected node (its inputs) -->
+                <TabItem ToolTip="Selected — the selected node's inputs">
+                    <TabItem.Header>
+                        <iconPacks:PackIconMaterial Kind="Selection" Width="26" Height="26" Margin="0,10" />
+                    </TabItem.Header>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Margin="6,6,6,4">
+                            <TextBlock Text="{Binding SelectionTitle}" FontWeight="Bold" />
+                            <TextBlock Text="{Binding Selection}" TextWrapping="Wrap" Opacity="0.7" Margin="0,2,0,4" />
+                        </StackPanel>
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="6,0,6,6">
+                            <Button Content="{Binding DeleteLabel}" Padding="10,3" Margin="0,0,6,0" Command="{Binding DeleteSelectedCommand}" />
+                            <Button Content="Apply inputs" Padding="10,3" Command="{Binding ApplyParametersCommand}" />
+                        </WrapPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
+                            <ItemsControl ItemsSource="{Binding ParameterEditors}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TypeName}" FontSize="10" Opacity="0.55" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Description}" FontSize="10" Opacity="0.6" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
+                                                <Button Content="Pin" Width="40" Margin="4,0,0,0"
+                                                        ToolTip="Bind this input to a named global (see the Globals tab)"
+                                                        Command="{Binding DataContext.PinParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="Unpin" Width="48" Margin="2,0,0,0" ToolTip="Use a literal value instead"
+                                                        Command="{Binding DataContext.UnpinParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="Browse…" Padding="6,0" Margin="2,0,0,0"
+                                                        Command="{Binding DataContext.BrowsePathCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding CanBrowse, Converter={StaticResource BoolToVis}}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
 
-            <!-- Draggable splitter -->
-            <GridSplitter Grid.Column="1"
-                          Width="2"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Stretch"
-                          Background="{DynamicResource MahApps.Brushes.Accent}"/>
-            
-            <nodenetwork:NetworkView x:Name="networkView"
-                                     Grid.Column="2"/>
+            <!-- Splitter -->
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch"
+                          Background="{DynamicResource MahApps.Brushes.Accent}" />
+
+            <!-- Main surface -->
+            <controls:NodeCanvas x:Name="canvas" Grid.Column="2" Graph="{Binding Observable}" />
         </Grid>
     </DockPanel>
 </mah:MetroWindow>

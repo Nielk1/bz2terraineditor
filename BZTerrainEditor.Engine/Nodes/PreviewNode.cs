@@ -104,7 +104,7 @@ public sealed class PreviewNodeType<T> : NodeType where T : struct
 {
     public PreviewNodeType(string id) : base(id) { }
 
-    public override string Name => "Channel Preview";
+    public override string Name => $"Channel Preview ({TypeDisplay.Name(typeof(T))})";
     public override string? Description => "Renders a 2D numeric array as an 8-bit image map.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]

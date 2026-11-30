@@ -1,0 +1,587 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using BZTerrainEditor.Engine.Core;
+using BZTerrainEditor.Engine.Evaluation;
+using BZTerrainEditor.Engine.Nodes;
+using BZTerrainEditor.Engine.Presentation;
+using BZTerrainEditor.Engine.Workflow;
+using Microsoft.Win32;
+
+namespace BZTerrainEditor.ViewModels;
+
+/// <summary>
+/// Main-window view model: owns the engine <see cref="Graph"/>, its observable view, the node
+/// registry (palette), the evaluator (Run), and workflow file I/O (New/Open/Save). All structural
+/// edits go through the <see cref="ObservableGraph"/> so the canvas stays in sync; the engine graph
+/// is the single source of truth for content.
+/// </summary>
+public class EditorViewModel : INotifyPropertyChanged
+{
+    private readonly NodeRegistry _registry = StandardNodes.Create();
+    private Graph _graph;
+    private ObservableGraph _observable;
+    private GraphEvaluator _evaluator;
+    private string? _filePath;
+    private string _status = "Ready. Add nodes from the palette, wire them together, then press Run.";
+    private string _selectionTitle = "";
+    private string _selection = "No selection.";
+    private List<ParameterEditor> _parameterEditors = new();
+    private int _addCounter;
+    private string _deleteLabel = "Remove node";
+    private readonly ObservableCollection<GlobalEntry> _globals = new();
+
+    public EditorViewModel()
+    {
+        _graph = new Graph();
+        _observable = new ObservableGraph(_graph);
+        _evaluator = new GraphEvaluator(_graph);
+        _observable.PropertyChanged += OnObservablePropertyChanged;
+
+        NewCommand = new RelayCommand(_ => New());
+        OpenCommand = new RelayCommand(_ => Open());
+        SaveCommand = new RelayCommand(_ => Save(), _ => _graph.Nodes.Count > 0);
+        SaveAsCommand = new RelayCommand(_ => SaveAs(), _ => _graph.Nodes.Count > 0);
+        RunCommand = new RelayCommand(_ => { _ = RunAsync(); }, _ => _graph.Nodes.Count > 0);
+        AddNodeCommand = new RelayCommand(p => AddNode(p as NodeType), p => p is NodeType);
+        DeleteSelectedCommand = new RelayCommand(_ => DeleteSelected(), _ => CanDelete);
+        ApplyParametersCommand = new RelayCommand(_ => ApplyParameters(),
+                                               _ => _observable.SelectedNode is not null && _parameterEditors.Count > 0);
+        AddGlobalCommand = new RelayCommand(_ => AddGlobal());
+        RemoveGlobalCommand = new RelayCommand(p => RemoveGlobal(p as GlobalEntry), p => p is GlobalEntry);
+        MoveGlobalUpCommand = new RelayCommand(p => MoveGlobal(p as GlobalEntry, -1), p => p is GlobalEntry);
+        MoveGlobalDownCommand = new RelayCommand(p => MoveGlobal(p as GlobalEntry, +1), p => p is GlobalEntry);
+        PinParameterCommand = new RelayCommand(p => PinParameter(p as ParameterEditor), p => p is ParameterEditor);
+        UnpinParameterCommand = new RelayCommand(p => UnpinParameter(p as ParameterEditor), p => p is ParameterEditor);
+        BrowsePathCommand = new RelayCommand(p => BrowsePath(p as ParameterEditor), p => p is ParameterEditor);
+
+        NodeTypes = _registry.All
+                         .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                         .ToList();
+    }
+
+    // ── Commands ───────────────────────────────────────────────────────────
+    public ICommand NewCommand { get; }
+    public ICommand OpenCommand { get; }
+    public ICommand SaveCommand { get; }
+    public ICommand SaveAsCommand { get; }
+    public ICommand RunCommand { get; }
+    public ICommand AddNodeCommand { get; }
+    public ICommand DeleteSelectedCommand { get; }
+    public ICommand ApplyParametersCommand { get; }
+    public ICommand AddGlobalCommand { get; }
+    public ICommand RemoveGlobalCommand { get; }
+    public ICommand MoveGlobalUpCommand { get; }
+    public ICommand MoveGlobalDownCommand { get; }
+    public ICommand PinParameterCommand { get; }
+    public ICommand UnpinParameterCommand { get; }
+    public ICommand BrowsePathCommand { get; }
+
+    // ── Bindable state ─────────────────────────────────────────────────────
+    public IReadOnlyList<NodeType> NodeTypes { get; }
+    public ObservableGraph Observable => _observable;
+    public string Status { get => _status; private set { _status = value; OnPropertyChanged(); } }
+    public string SelectionTitle { get => _selectionTitle; private set { _selectionTitle = value; OnPropertyChanged(); } }
+    public string Selection { get => _selection; private set { _selection = value; OnPropertyChanged(); } }
+    public IReadOnlyList<ParameterEditor> ParameterEditors
+    {
+        get => _parameterEditors;
+        private set { _parameterEditors = value.ToList(); OnPropertyChanged(); }
+    }
+    public string? FilePath { get => _filePath; private set { _filePath = value; OnPropertyChanged(); } }
+    public bool CanDelete => _observable.SelectedNode is not null || _observable.SelectedConnection is not null;
+    public ObservableCollection<GlobalEntry> Globals => _globals;
+    public string DeleteLabel { get => _deleteLabel; private set { _deleteLabel = value; OnPropertyChanged(); } }
+
+    // ── Workflow lifecycle ─────────────────────────────────────────────────
+    public void New()
+    {
+        SetGraph(new Graph { Name = "Untitled" });
+        _filePath = null;
+        OnPropertyChanged(nameof(FilePath));
+        Status = "New workflow. Add nodes from the palette.";
+    }
+
+    private void SetGraph(Graph graph)
+    {
+        _observable.PropertyChanged -= OnObservablePropertyChanged;
+        _graph = graph;
+        _observable = new ObservableGraph(graph);
+        _observable.PropertyChanged += OnObservablePropertyChanged;
+        _evaluator = new GraphEvaluator(graph);
+        _addCounter = 0;
+        ReloadGlobals();
+        OnPropertyChanged(nameof(Observable));
+        UpdateSelection();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public void Open()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Open workflow",
+            Filter = "Workflow (*.bzwf, *.json)|*.bzwf;*.json|All files (*.*)|*.*",
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            var graph = WorkflowSerializer.Load(dlg.FileName, _registry);
+            SetGraph(graph);
+            _filePath = dlg.FileName;
+            OnPropertyChanged(nameof(FilePath));
+            Status = $"Opened {Path.GetFileName(dlg.FileName)} ({graph.Nodes.Count} node(s)).";
+        }
+        catch (Exception ex)
+        {
+            Status = "Open failed: " + ex.GetBaseException().Message;
+        }
+    }
+
+    public void Save()
+    {
+        if (string.IsNullOrEmpty(_filePath)) { SaveAs(); return; }
+        DoSave(_filePath);
+    }
+
+    public void SaveAs()
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Save workflow",
+            Filter = "Workflow (*.bzwf)|*.bzwf|JSON (*.json)|*.json|All files (*.*)|*.*",
+            DefaultExt = "bzwf",
+            FileName = string.IsNullOrEmpty(_filePath) ? "workflow.bzwf" : Path.GetFileName(_filePath),
+        };
+        if (dlg.ShowDialog() != true) return;
+        DoSave(dlg.FileName);
+    }
+
+    private void DoSave(string path)
+    {
+        try
+        {
+            WorkflowSerializer.Save(_graph, path);
+            _filePath = path;
+            OnPropertyChanged(nameof(FilePath));
+            Status = $"Saved {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex)
+        {
+            Status = "Save failed: " + ex.GetBaseException().Message;
+        }
+    }
+
+    // ── Editing ────────────────────────────────────────────────────────────
+    public void AddNode(NodeType? type)
+    {
+        if (type is null) return;
+        double x = 60 + (_addCounter * 44) % 300;
+        double y = 60 + (_addCounter * 44) % 300;
+        _addCounter++;
+        _observable.AddNode(type, x, y);
+        Status = $"Added '{type.Name}'.";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public void DeleteSelected()
+    {
+        if (_observable.SelectedNode is { } node)
+        {
+            _observable.RemoveNode(node);
+            Status = $"Deleted '{node.Title}'.";
+        }
+        else if (_observable.SelectedConnection is { } conn)
+        {
+            _observable.Disconnect(conn.Target);
+            Status = "Disconnected.";
+        }
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public void ApplyParameters()
+    {
+        if (_observable.SelectedNode is not { } node) return;
+        int applied = 0;
+        foreach (var pe in _parameterEditors)
+        {
+            if (pe.IsPinned) continue; // already bound to a global; leave it
+            string text = pe.Text ?? "";
+            try
+            {
+                if (text.StartsWith('$'))
+                {
+                    PinParameterTo(node.Node, pe.ParamName, text.Substring(1));
+                }
+                else
+                {
+                    node.Node.SetParameter(pe.ParamName, text);
+                }
+                applied++;
+            }
+            catch (Exception ex)
+            {
+                Status = $"Could not set '{pe.ParamName}': {ex.GetBaseException().Message}";
+                return;
+            }
+        }
+        Status = $"Applied {applied} parameter(s) to '{node.Title}'.";
+        UpdateSelection();
+    }
+
+    // ── Run ────────────────────────────────────────────────────────────────
+    public async Task RunAsync()
+    {
+        Status = "Running…";
+        var sw = Stopwatch.StartNew();
+        var nodes = _graph.Nodes.ToList();
+        if (nodes.Count == 0)
+        {
+            Status = "Nothing to run (no nodes).";
+            return;
+        }
+
+        // Pull every node (its upstream cone is computed once and cached). A node that cannot
+        // run right now (e.g. a required input is not yet connected) is reported, not fatal, so a
+        // partially-wired workflow still evaluates the parts that are ready.
+        int ok = 0;
+        string? firstProblem = null;
+        foreach (var node in nodes)
+        {
+            try
+            {
+                await _evaluator.PullNodeAsync(node);
+                ok++;
+            }
+            catch (Exception ex)
+            {
+                if (firstProblem is null)
+                    firstProblem = ex.GetBaseException().Message;
+            }
+        }
+
+        if (firstProblem is null)
+            Status = $"Ran {ok}/{nodes.Count} node(s) in {sw.ElapsedMilliseconds} ms.";
+        else
+            Status = $"Ran {ok}/{nodes.Count} node(s); first problem: {firstProblem}";
+    }
+
+    // ── Selection ──────────────────────────────────────────────────────────
+    private void OnObservablePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ObservableGraph.SelectedNode) ||
+            e.PropertyName == nameof(ObservableGraph.SelectedConnection))
+        {
+            UpdateSelection();
+        }
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void UpdateSelection()
+    {
+        if (_observable.SelectedNode is { } node)
+        {
+            SelectionTitle = node.Title;
+            Selection = $"Node '{node.Id}' — {node.Node.Type.Id}";
+            _parameterEditors = node.Node.Type.Parameters
+                .Select(spec => BuildParameterEditor(node.Node, spec))
+                .ToList();
+            DeleteLabel = "Remove node";
+        }
+        else if (_observable.SelectedConnection is { } conn)
+        {
+            SelectionTitle = "Connection";
+            Selection = $"{conn.SourceNode.Title} · {conn.Source.Name}  →  {conn.TargetNode.Title} · {conn.Target.Name}";
+            _parameterEditors = new List<ParameterEditor>();
+            DeleteLabel = "Disconnect";
+        }
+        else
+        {
+            SelectionTitle = "";
+            Selection = "No selection.";
+            _parameterEditors = new List<ParameterEditor>();
+            DeleteLabel = "Remove node";
+        }
+        OnPropertyChanged(nameof(ParameterEditors));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private static ParameterEditor BuildParameterEditor(Node node, ParameterSpec spec)
+    {
+        var raw = node.GetRawParameter(spec.Name);
+        var reference = raw as GlobalReference;
+        bool pinned = reference is not null;
+        string text = pinned ? "$" + reference.Name : DisplayValue(raw, spec);
+        return new ParameterEditor
+        {
+            Name = spec.Name,
+            ParamName = spec.Name,
+            TypeName = TypeDisplay.Name(spec.DataType),
+            Description = spec.Description ?? string.Empty,
+            Text = text,
+            IsPinned = pinned,
+            PinnedTo = pinned ? reference.Name : string.Empty,
+            CanBrowse = spec.DataType == typeof(string) && IsPathLike(spec),
+            Node = node,
+        };
+    }
+
+    private static string DisplayValue(object? raw, ParameterSpec spec)
+    {
+        if (raw is not null)
+        {
+            try { return raw.ToString() ?? string.Empty; } catch { return string.Empty; }
+        }
+        return spec.DefaultValue?.ToString() ?? string.Empty;
+    }
+
+    private static bool IsPathLike(ParameterSpec spec)
+    {
+        if (spec.Name.Equals("path", StringComparison.OrdinalIgnoreCase)) return true;
+        var d = spec.Description;
+        return d is not null
+            && (d.Contains("path", StringComparison.OrdinalIgnoreCase) || d.Contains("file", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // ── INotifyPropertyChanged ─────────────────────────────────────────────
+    // ── Globals (work panel) ───────────────────────────────────────────────
+    private void ReloadGlobals()
+    {
+        _globals.Clear();
+        foreach (var g in _graph.Globals)
+            _globals.Add(new GlobalEntry(g));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void AddGlobal()
+    {
+        var variable = new GlobalVariable
+        {
+            Name = $"global_{_globals.Count + 1}",
+            DataType = typeof(string),
+            Value = string.Empty,
+        };
+        _graph.Globals.Add(variable);
+        _globals.Add(new GlobalEntry(variable));
+        Status = $"Added global '{variable.Name}' — pin a node input to it from the Selected tab.";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void RemoveGlobal(GlobalEntry? entry)
+    {
+        if (entry is null) return;
+        var name = entry.Name;
+        // Unpin any node inputs bound to this global so we don't leave dangling references
+        // (a pinned input whose global is missing would otherwise fail at run time).
+        foreach (var node in _graph.Nodes)
+        {
+            foreach (var spec in node.Type.Parameters)
+            {
+                if (node.GetRawParameter(spec.Name) is GlobalReference { Name: var rn }
+                    && string.Equals(rn, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    node.SetParameter(spec.Name, spec.DefaultValue ?? "");
+                }
+            }
+        }
+        _graph.Globals.Remove(entry.Variable);
+        _globals.Remove(entry);
+        if (_observable.SelectedNode is not null) UpdateSelection();
+        Status = $"Removed global '{name}' (unpinned any inputs that used it).";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void MoveGlobal(GlobalEntry? entry, int delta)
+    {
+        if (entry is null) return;
+        int i = _globals.IndexOf(entry);
+        int j = i + delta;
+        if (i < 0 || j < 0 || j >= _globals.Count) return;
+        _globals.Move(i, j);
+        SyncGlobalsOrder();
+    }
+
+    private void SyncGlobalsOrder()
+    {
+        var ordered = _globals.Select(g => g.Variable).ToList();
+        _graph.Globals.Clear();
+        foreach (var g in ordered) _graph.Globals.Add(g);
+    }
+
+    // ── Pin / unpin / browse (per node parameter) ──────────────────────────
+    private void PinParameter(ParameterEditor? pe)
+    {
+        if (pe is null || _observable.SelectedNode is not { } node) return;
+        PinParameterTo(node.Node, pe.ParamName, pe.ParamName);
+    }
+
+    private void PinParameterTo(Node node, string paramName, string globalName)
+    {
+        var trimmed = (globalName ?? "").Trim();
+        if (trimmed.Length == 0) { Status = "Global name cannot be empty."; return; }
+
+        var spec = node.Type.Parameters.FirstOrDefault(p => p.Name == paramName);
+        var type = spec?.DataType ?? typeof(string);
+        object? initial;
+        try { initial = node.GetParameter(paramName); } catch { initial = null; }
+
+        var existing = _graph.Globals.FirstOrDefault(g => string.Equals(g.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            existing = new GlobalVariable { Name = trimmed, DataType = type, Value = initial };
+            _graph.Globals.Add(existing);
+            _globals.Add(new GlobalEntry(existing));
+        }
+        node.SetParameter(paramName, new GlobalReference(existing.Name));
+        Status = $"'{paramName}' pinned to global '${existing.Name}'.";
+        UpdateSelection();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void UnpinParameter(ParameterEditor? pe)
+    {
+        if (pe is null || _observable.SelectedNode is not { } sel) return;
+        var node = sel.Node;
+        var raw = node.GetRawParameter(pe.ParamName);
+        object? fallback = raw is GlobalReference { } gr
+            ? _graph.Globals.FirstOrDefault(g => g.Name == gr.Name)?.Value
+            : null;
+        node.SetParameter(pe.ParamName, fallback ?? "");
+        Status = $"'{pe.ParamName}' unpinned (set to a literal value).";
+        UpdateSelection();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void BrowsePath(ParameterEditor? pe)
+    {
+        if (pe is null || _observable.SelectedNode is not { } sel) return;
+        var node = sel.Node;
+        bool isExport = node.Type.Id.Contains("export", StringComparison.OrdinalIgnoreCase);
+        string? path;
+        if (isExport)
+        {
+            var dlg = new SaveFileDialog { Title = "Choose output file" };
+            if (dlg.ShowDialog() != true) return;
+            path = dlg.FileName;
+        }
+        else
+        {
+            var dlg = new OpenFileDialog { Title = "Choose file" };
+            if (dlg.ShowDialog() != true) return;
+            path = dlg.FileName;
+        }
+
+        var raw = node.GetRawParameter(pe.ParamName);
+        if (raw is GlobalReference { } gr)
+        {
+            var entry = _globals.FirstOrDefault(g => g.Variable.Name == gr.Name);
+            if (entry is not null) entry.ValueText = path;
+        }
+        else
+        {
+            node.SetParameter(pe.ParamName, path);
+        }
+        Status = $"'{pe.ParamName}' set to {path}.";
+        UpdateSelection();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>A single editable parameter row in the "Selected" tab (value + pin-to-global + file browse).</summary>
+public sealed class ParameterEditor
+{
+    public string Name { get; set; } = "";
+    public string ParamName { get; set; } = "";
+    public string TypeName { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Text { get; set; } = "";
+    public bool IsPinned { get; set; }
+    public string PinnedTo { get; set; } = "";
+    public bool CanBrowse { get; set; }
+    public Node? Node { get; set; }
+}
+
+/// <summary>UI wrapper for an engine <see cref="GlobalVariable"/> in the "Globals" work panel.</summary>
+public sealed class GlobalEntry : INotifyPropertyChanged
+{
+    private string _name;
+    private string _valueText;
+
+    public GlobalEntry(GlobalVariable variable)
+    {
+        Variable = variable ?? throw new ArgumentNullException(nameof(variable));
+        _name = variable.Name;
+        _valueText = variable.Value?.ToString() ?? "";
+    }
+
+    public GlobalVariable Variable { get; }
+    public string TypeName => TypeDisplay.Name(Variable.DataType);
+
+    public string Name
+    {
+        get => _name;
+        set { _name = value ?? ""; Variable.Name = _name; OnPropertyChanged(); }
+    }
+
+    public string ValueText
+    {
+        get => _valueText;
+        set
+        {
+            _valueText = value ?? "";
+            Variable.Value = Parse(_valueText);
+            OnPropertyChanged();
+        }
+    }
+
+    private object? Parse(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var type = Variable.DataType;
+        if (type == typeof(string)) return text;
+        try
+        {
+            if (type.IsEnum) return Enum.Parse(type, text, ignoreCase: true);
+            return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+        }
+        catch { return text; } // keep the raw text as a best-effort value
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>Minimal <see cref="ICommand"/> (WPF ships none); requeries via <see cref="CommandManager"/>.</summary>
+public sealed class RelayCommand : ICommand
+{
+    private readonly Action<object?> _execute;
+    private readonly Predicate<object?>? _canExecute;
+
+    public RelayCommand(Action<object?> execute, Predicate<object?>? canExecute = null)
+    {
+        _execute = execute ?? throw new ArgumentNullException(nameof(execute));
+        _canExecute = canExecute;
+    }
+
+    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
+    public void Execute(object? parameter) => _execute(parameter);
+
+    public event EventHandler? CanExecuteChanged
+    {
+        add => CommandManager.RequerySuggested += value;
+        remove => CommandManager.RequerySuggested -= value;
+    }
+}

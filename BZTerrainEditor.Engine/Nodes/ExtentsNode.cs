@@ -49,7 +49,7 @@ public sealed class ExtentsNodeType<I, O> : NodeType where O : IComparable
 {
     public ExtentsNodeType(string id) : base(id) { }
 
-    public override string Name => "Extents";
+    public override string Name => $"Extents ({TypeDisplay.Name(typeof(O))})";
     public override string? Description => "Minimum and maximum of an array of comparable values.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]

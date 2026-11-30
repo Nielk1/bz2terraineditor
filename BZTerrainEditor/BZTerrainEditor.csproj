@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Deps\BZMapTools\BZMapTools\BZMapTools.csproj" />
+    <ProjectReference Include="..\BZTerrainEditor.Engine\BZTerrainEditor.Engine.csproj" />
   </ItemGroup>
 
 </Project>
