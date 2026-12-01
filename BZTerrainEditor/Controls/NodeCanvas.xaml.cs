@@ -27,6 +27,11 @@ public partial class NodeCanvas : UserControl
     private const double RowHeight = 24;
     private const double PinDiameter = 12;
     private const double PinHitDiameter = 28; // generous invisible hit target (easier to grab than the 12px pin)
+    private const double NodeSelBorder = 2;   // reserved selection ring — constant thickness, so it never shifts layout
+    private const double NodeBodyBorder = 1;  // the visible node-body border
+    private const double BodyInset = NodeSelBorder + NodeBodyBorder; // inset from a node's edge to its content
+    private const double SplitGripWidth = 10; // width of the input/output divider handle
+    private const double MinSplit = 0.15;     // a half's minimum share of the label space
 
     private static readonly Brush NormalBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3E));
     private static readonly Brush SelectedBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0xA0, 0xFF));
@@ -173,10 +178,10 @@ public partial class NodeCanvas : UserControl
     private static Point Anchor(ObservablePort port)
     {
         var node = port.Node;
-        double y = node.Y + HeaderHeight + port.Index * RowHeight + RowHeight / 2.0;
+        double y = node.Y + BodyInset + HeaderHeight + port.Index * RowHeight + RowHeight / 2.0;
         double x = port.IsInput
-            ? node.X + PinColumnWidth / 2.0
-            : node.X + node.Width - GripWidth - PinColumnWidth / 2.0;
+            ? node.X + BodyInset + PinColumnWidth / 2.0
+            : node.X + node.Width - BodyInset - GripWidth - PinColumnWidth / 2.0;
         return new Point(x, y);
     }
 
@@ -197,6 +202,7 @@ public partial class NodeCanvas : UserControl
     {
         var border = BuildNodeBorder(node);
         border.Tag = node;
+        border.BorderBrush = node.IsSelected ? SelectedBrush : Brushes.Transparent;
         border.MouseLeftButtonDown += OnNodeMouseLeftButtonDown;
         border.MouseMove += OnNodeMouseMove;
         border.MouseLeftButtonUp += OnNodeMouseLeftButtonUp;
@@ -212,15 +218,37 @@ public partial class NodeCanvas : UserControl
     {
         int maxRows = Math.Max(node.Inputs.Count, node.Outputs.Count);
         int portRows = Math.Max(1, maxRows);
+        bool hasSplit = node.Inputs.Count > 0 && node.Outputs.Count > 0;
 
-        // Content: fixed pin columns hug the left/right edges while the two star columns hold the
-        // labels and absorb width changes. Because the pins live in edge columns, widening (or
-        // narrowing) the node automatically re-hugs them to the edges — no manual re-positioning.
+        // Content: fixed pin columns hug the left/right edges while the star columns hold the labels
+        // and absorb width changes. When a node has both inputs and outputs we insert a draggable
+        // divider between the two label halves; dragging it rebalances them (star weights) without
+        // changing the node's total width. Because the pins live in edge columns, any width change
+        // re-hugs them to the edges automatically — no manual re-positioning.
         var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PinColumnWidth) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PinColumnWidth) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PinColumnWidth) });         // input pins
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });   // input labels
+        int outputLabelCol, outputPinCol;
+        if (hasSplit)
+        {
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SplitGripWidth) });      // divider
+            outputLabelCol = 3;
+            outputPinCol = 4;
+        }
+        else
+        {
+            outputLabelCol = 2;
+            outputPinCol = 3;
+        }
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });   // output labels
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PinColumnWidth) });         // output pins
+
+        if (hasSplit)
+        {
+            double split = node.SplitRatio;
+            content.ColumnDefinitions[1].Width = new GridLength(split, GridUnitType.Star);
+            content.ColumnDefinitions[outputLabelCol].Width = new GridLength(1 - split, GridUnitType.Star);
+        }
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
         for (int i = 0; i < portRows; i++)
             content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
@@ -236,7 +264,7 @@ public partial class NodeCanvas : UserControl
             ToolTip = node.Title
         };
         Grid.SetColumn(header, 0);
-        Grid.SetColumnSpan(header, 4);
+        Grid.SetColumnSpan(header, content.ColumnDefinitions.Count);
         content.Children.Add(header);
 
         foreach (var port in node.Inputs)
@@ -258,13 +286,32 @@ public partial class NodeCanvas : UserControl
             int row = 1 + port.Index;
             var label = BuildPortLabel(port, HorizontalAlignment.Right, new Thickness(0, 0, 8, 0));
             Grid.SetRow(label, row);
-            Grid.SetColumn(label, 2);
+            Grid.SetColumn(label, outputLabelCol);
             content.Children.Add(label);
 
             var pin = BuildPinPanel(port, OutputPinBrush);
             Grid.SetRow(pin, row);
-            Grid.SetColumn(pin, 3);
+            Grid.SetColumn(pin, outputPinCol);
             content.Children.Add(pin);
+        }
+
+        // The centre divider (only when the node has both halves): a draggable grip that rebalances
+        // the input/output label columns without changing the node's total width.
+        if (hasSplit)
+        {
+            var divider = new Thumb
+            {
+                Width = SplitGripWidth,
+                Cursor = Cursors.SizeWE,
+                Tag = node,
+                ToolTip = "Drag to rebalance the input / output halves",
+                Opacity = 0.35,
+            };
+            divider.DragDelta += (s, ev) => OnSplitDragDelta(node, content, ev);
+            Grid.SetColumn(divider, 2);
+            Grid.SetRow(divider, 1);
+            Grid.SetRowSpan(divider, portRows);
+            content.Children.Add(divider);
         }
 
         // Outer: the content plus a thin right-edge resize grip.
@@ -287,14 +334,26 @@ public partial class NodeCanvas : UserControl
         Grid.SetColumn(grip, 1);
         outer.Children.Add(grip);
 
+        // Content-box selection: the outer "shell" reserves a constant-thickness ring (so the node's
+        // content never shifts when selected — only the ring's colour changes); the inner "body"
+        // carries the node's background and a fixed thin border.
+        var body = new Border
+        {
+            Background = NodeBackground,
+            BorderBrush = NormalBrush,
+            BorderThickness = new Thickness(NodeBodyBorder),
+            CornerRadius = new CornerRadius(5),
+            Child = outer
+        };
+
         return new Border
         {
             Width = node.Width,
-            Background = NodeBackground,
-            BorderBrush = NormalBrush,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Child = outer,
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,  // becomes SelectedBrush when selected (thickness stays constant)
+            BorderThickness = new Thickness(NodeSelBorder),
+            CornerRadius = new CornerRadius(7),
+            Child = body,
             Cursor = Cursors.Hand
         };
     }
@@ -416,8 +475,8 @@ public partial class NodeCanvas : UserControl
         }
         else if (e.PropertyName == nameof(ObservableNode.IsSelected))
         {
-            border.BorderBrush = node.IsSelected ? SelectedBrush : NormalBrush;
-            border.BorderThickness = new Thickness(node.IsSelected ? 2 : 1);
+            // Colour only — the shell ring keeps a constant thickness, so the node's content never shifts.
+            border.BorderBrush = node.IsSelected ? SelectedBrush : Brushes.Transparent;
         }
         else if (e.PropertyName == nameof(ObservableNode.Width))
         {
@@ -472,7 +531,7 @@ public partial class NodeCanvas : UserControl
     private void OnNodeMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Border border || border.Tag is not ObservableNode node) return;
-        if (IsResizeGrip(e.OriginalSource)) return;   // pressing the grip resizes; don't move the node
+        if (IsNodeGrip(e.OriginalSource)) return;   // pressing a node grip (resize or divider); don't move the node
         e.Handled = true;
         if (_graph is not null) _graph.SelectedNode = node;
         _isDraggingNode = true;
@@ -512,8 +571,21 @@ public partial class NodeCanvas : UserControl
         node.Width = Math.Max(MinNodeWidth, node.Width + delta);
     }
 
-    /// <summary>True when the mouse press started on a node's resize grip (so a move is not also started).</summary>
-    private static bool IsResizeGrip(object? source)
+    /// <summary>Rebalances a node's input/output halves via its centre divider, keeping total width fixed.</summary>
+    private void OnSplitDragDelta(ObservableNode node, Grid content, DragDeltaEventArgs e)
+    {
+        // The two star (label) columns share the node width minus the fixed columns and the insets.
+        double flexWidth = node.Width - 2 * BodyInset - 2 * PinColumnWidth - SplitGripWidth;
+        if (flexWidth <= 0) return;
+        double delta = e.HorizontalChange / scale.ScaleX;
+        double newSplit = Math.Clamp(node.SplitRatio + delta / flexWidth, MinSplit, 1 - MinSplit);
+        node.SplitRatio = newSplit;
+        content.ColumnDefinitions[1].Width = new GridLength(newSplit, GridUnitType.Star);
+        content.ColumnDefinitions[3].Width = new GridLength(1 - newSplit, GridUnitType.Star);
+    }
+
+    /// <summary>True when the mouse press started on a node grip — the resize handle or the input/output divider.</summary>
+    private static bool IsNodeGrip(object? source)
     {
         var el = source as DependencyObject;
         while (el is not null)

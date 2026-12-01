@@ -62,6 +62,7 @@ public sealed class ObservableNode : INotifyPropertyChanged
     private double _x;
     private double _y;
     private double _width = 200;
+    private double _splitRatio = 0.5;
     private bool _isSelected;
     private string? _title;
 
@@ -158,6 +159,23 @@ public sealed class ObservableNode : INotifyPropertyChanged
             if (Math.Abs(_width - value) <= double.Epsilon) return;
             _width = value;
             OnPropertyChanged(nameof(Width));
+        }
+    }
+
+    /// <summary>
+    /// The share (0..1) of the node's label space given to the input (left) side; the output (right)
+    /// side receives the remainder. 0.5 is an even split. Adjusting it rebalances the two halves
+    /// without changing the node's total width.
+    /// </summary>
+    public double SplitRatio
+    {
+        get => _splitRatio;
+        set
+        {
+            double clamped = Math.Clamp(value, 0.0, 1.0);
+            if (Math.Abs(_splitRatio - clamped) <= double.Epsilon) return;
+            _splitRatio = clamped;
+            OnPropertyChanged(nameof(SplitRatio));
         }
     }
 
