@@ -41,6 +41,7 @@ public partial class NodeCanvas : UserControl
     private static readonly Brush OutputPinBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0x9A, 0x30));
     private static readonly Brush ConnectionBrush = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x92));
     private static readonly Brush ConnectPreviewBrush = new SolidColorBrush(Color.FromRgb(0x40, 0xC0, 0x40));
+    private static readonly Brush DottedDividerBrush = new SolidColorBrush(Color.FromRgb(0x86, 0x86, 0x96));
 
     private ObservableGraph? _graph;
     private readonly Dictionary<ObservableNode, Border> _nodeVisuals = new();
@@ -305,7 +306,7 @@ public partial class NodeCanvas : UserControl
                 Cursor = Cursors.SizeWE,
                 Tag = node,
                 ToolTip = "Drag to rebalance the input / output halves",
-                Opacity = 0.35,
+                Template = DottedDividerTemplate(),
             };
             divider.DragDelta += (s, ev) => OnSplitDragDelta(node, content, ev);
             Grid.SetColumn(divider, 2);
@@ -328,7 +329,7 @@ public partial class NodeCanvas : UserControl
             Cursor = Cursors.SizeWE,
             Tag = node,
             ToolTip = "Drag to resize width",
-            Opacity = 0.2,
+            Template = DottedDividerTemplate(),
         };
         grip.DragDelta += OnResizeGripDragDelta;
         Grid.SetColumn(grip, 1);
@@ -424,6 +425,36 @@ public partial class NodeCanvas : UserControl
             Margin = margin,
             Children = { name, type }
         };
+    }
+
+    /// <summary>A dotted vertical line used as the node's input/output divider handle.</summary>
+    private static ControlTemplate DottedDividerTemplate()
+    {
+        var grid = new FrameworkElementFactory(typeof(Grid));
+
+        // A full-width, transparent hit target so the whole grip strip is grabbable and shows the
+        // SizeWE cursor. The dotted line itself is only ~1px wide, which on its own would be nearly
+        // impossible to click — a control is only hit-testable where it actually renders something.
+        var hit = new FrameworkElementFactory(typeof(Rectangle));
+        hit.SetValue(Rectangle.FillProperty, Brushes.Transparent);
+        hit.SetValue(Rectangle.StretchProperty, Stretch.Fill);
+        grid.AppendChild(hit);
+
+        // The visible dotted line, centred in the strip (visual only).
+        var line = new FrameworkElementFactory(typeof(Rectangle));
+        line.SetValue(Rectangle.WidthProperty, 1.0);
+        line.SetValue(Rectangle.StrokeProperty, DottedDividerBrush);
+        line.SetValue(Rectangle.StrokeThicknessProperty, 1.5);
+        line.SetValue(Rectangle.StrokeDashArrayProperty, new DoubleCollection { 0.5, 4 }); // near-zero dash + round caps = dots
+        line.SetValue(Rectangle.StrokeStartLineCapProperty, PenLineCap.Round);
+        line.SetValue(Rectangle.StrokeEndLineCapProperty, PenLineCap.Round);
+        line.SetValue(Rectangle.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        line.SetValue(Rectangle.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+        line.SetValue(Rectangle.MarginProperty, new Thickness(0, 4, 0, 4));
+        line.SetValue(Rectangle.FillProperty, Brushes.Transparent);
+        grid.AppendChild(line);
+
+        return new ControlTemplate(typeof(Thumb)) { VisualTree = grid };
     }
 
     private Path AddConnectionVisual(ObservableConnection connection)
