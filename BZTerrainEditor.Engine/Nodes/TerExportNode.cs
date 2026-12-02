@@ -12,10 +12,10 @@ public sealed class TerExportNode : Node
 
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
-        var path = (string?)GetParameter("path");
+        var path = ctx.GetInput<string>("path");
         if (string.IsNullOrWhiteSpace(path))
-            throw new NodeConfigurationException(this, "The 'path' parameter is empty.");
-        int version = GetParameter<int>("version");
+            throw new NodeConfigurationException(this, "The 'path' input is empty.");
+        int version = ctx.GetInput<int>("version");
         if (version is < 0 or > 6)
             throw new NodeConfigurationException(this, $"Parameter 'version' must be 0-6 (got {version}).");
 
@@ -144,12 +144,6 @@ public sealed class TerExportNodeType : NodeType
     public override string Name => "Battlezone TER Export";
     public override string? Description => "Writes a BZ2 (v0-3) or BZCC (v4-6) .TER file.";
 
-    public override IReadOnlyList<ParameterSpec> Parameters { get; } = new[]
-    {
-        new ParameterSpec("path", typeof(string), null, "Output .TER file path."),
-        new ParameterSpec("version", typeof(int), 3, "TER version: 0-3 = BZ2, 4-6 = BZCC."),
-    };
-
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
         new PortSpec("height16", typeof(Int16[,]), "BZ2 vertex heights (required for BZ2 output)."),
@@ -161,6 +155,8 @@ public sealed class TerExportNodeType : NodeType
         new PortSpec("alpha2", typeof(AlphaMap8), "Alpha of tile layer 2 (optional)."),
         new PortSpec("alpha3", typeof(AlphaMap8), "Alpha of tile layer 3 (optional)."),
         new PortSpec("cell", typeof(FlagsMap<CellType>), "Per-vertex cell flags (optional)."),
+        new PortSpec("path", typeof(string), null, new FilePathEditor { IsSave = true, Filter = "TER files (*.ter)|*.ter|All files (*.*)|*.*" }, "Output .TER file path."),
+        new PortSpec("version", typeof(int), 3, new NumberEditor(), "TER version: 0-3 = BZ2, 4-6 = BZCC."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs { get; } = new[]

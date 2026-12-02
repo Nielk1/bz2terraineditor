@@ -21,7 +21,6 @@ public abstract class NodeType
 
     public virtual IReadOnlyList<PortSpec> Inputs { get; } = Array.Empty<PortSpec>();
     public virtual IReadOnlyList<PortSpec> Outputs { get; } = Array.Empty<PortSpec>();
-    public virtual IReadOnlyList<ParameterSpec> Parameters { get; } = Array.Empty<ParameterSpec>();
 
     /// <summary>Creates a new, unconnected instance of this node.</summary>
     public abstract Node Create();

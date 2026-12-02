@@ -11,7 +11,7 @@ public sealed class ValueNode : Node
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var value = GetParameter("value");
+        var value = ctx.GetInput("value");
         return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
             new Dictionary<string, object?>(StringComparer.Ordinal) { ["value"] = value });
     }
@@ -30,9 +30,9 @@ public sealed class ValueNodeType<T> : NodeType
     public override string Name => _name;
     public override string? Description => "A constant value, set via the 'value' parameter or bound to a global input.";
 
-    public override IReadOnlyList<ParameterSpec> Parameters { get; } = new[]
+    public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
-        new ParameterSpec("value", typeof(T), default(T)),
+        new PortSpec("value", typeof(T), default(T), ValueEditors.EditorFor(typeof(T)), "A constant value; wire a source, set it inline, or pin it to a global."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs { get; } = new[]

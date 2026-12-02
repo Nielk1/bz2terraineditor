@@ -17,7 +17,7 @@ public class WorkflowTests
         graph.Globals.Add(new GlobalVariable { Name = "scale", DataType = typeof(double), Value = 2.5 });
 
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", new GlobalReference("input1"));
+        import.SetValue("path", new GlobalReference("input1"));
         import.Position = new PointF(10, 20);
 
         var extents = graph.AddNode(registry["extents.int16"].Create());
@@ -36,7 +36,7 @@ public class WorkflowTests
         Assert.Equal(2, restored.Nodes.Count);
         var rImport = restored[import.Id];
         Assert.Equal("ter.import", rImport.Type.Id);
-        Assert.IsType<GlobalReference>(rImport.GetRawParameter("path"));
+        Assert.IsType<GlobalReference>(rImport.GetRawValue("path"));
         Assert.Equal(10, rImport.Position.X);
         Assert.Equal(20, rImport.Position.Y);
 
@@ -53,14 +53,14 @@ public class WorkflowTests
         var registry = StandardNodes.Create();
         var graph = new Graph();
         var export = graph.AddNode(registry["ter.export"].Create());
-        export.SetParameter("path", "out.ter");
-        export.SetParameter("version", 6);
+        export.SetValue("path", "out.ter");
+        export.SetValue("version", 6);
 
         var json = WorkflowSerializer.Serialize(graph);
         var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create());
         var rExport = restored[export.Id];
-        Assert.Equal("out.ter", rExport.GetParameter<string>("path"));
-        Assert.Equal(6, rExport.GetParameter<int>("version"));
+        Assert.Equal("out.ter", rExport.GetValue<string>("path"));
+        Assert.Equal(6, rExport.GetValue<int>("version"));
     }
 
     [Fact]
@@ -92,12 +92,12 @@ public class WorkflowTests
         {
             var graph = new Graph { Name = "disk" };
             var node = graph.AddNode(StandardNodes.Create()["value.string"].Create());
-            node.SetParameter("value", "hello");
+            node.SetValue("value", "hello");
             WorkflowSerializer.Save(graph, path);
 
             var restored = WorkflowSerializer.Load(path, StandardNodes.Create());
             Assert.Equal("disk", restored.Name);
-            Assert.Equal("hello", restored[node.Id].GetParameter<string>("value"));
+            Assert.Equal("hello", restored[node.Id].GetValue<string>("value"));
         }
         finally
         {

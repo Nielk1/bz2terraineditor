@@ -221,7 +221,7 @@ public class EditorViewModel : INotifyPropertyChanged
                 }
                 else
                 {
-                    node.Node.SetParameter(pe.ParamName, text);
+                    node.Node.SetValue(pe.ParamName, text);
                 }
                 applied++;
             }
@@ -289,7 +289,8 @@ public class EditorViewModel : INotifyPropertyChanged
         {
             SelectionTitle = node.Title;
             Selection = $"Node '{node.Id}' — {node.Node.Type.Id}";
-            _parameterEditors = node.Node.Type.Parameters
+            _parameterEditors = node.Node.Type.Inputs
+                .Where(spec => spec.IsSettable)
                 .Select(spec => BuildParameterEditor(node.Node, spec))
                 .ToList();
             DeleteLabel = "Remove node";
@@ -312,12 +313,13 @@ public class EditorViewModel : INotifyPropertyChanged
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private static ParameterEditor BuildParameterEditor(Node node, ParameterSpec spec)
+    private static ParameterEditor BuildParameterEditor(Node node, PortSpec spec)
     {
-        var raw = node.GetRawParameter(spec.Name);
+        var raw = node.GetRawValue(spec.Name);
         var reference = raw as GlobalReference;
         bool pinned = reference is not null;
         string text = pinned ? "$" + reference.Name : DisplayValue(raw, spec);
+        var filePath = spec.Editor as FilePathEditor;
         return new ParameterEditor
         {
             Name = spec.Name,
@@ -327,12 +329,15 @@ public class EditorViewModel : INotifyPropertyChanged
             Text = text,
             IsPinned = pinned,
             PinnedTo = pinned ? reference.Name : string.Empty,
-            CanBrowse = spec.DataType == typeof(string) && IsPathLike(spec),
+            CanBrowse = filePath is not null,
+            IsSave = filePath?.IsSave ?? false,
+            IsDirectory = filePath?.IsDirectory ?? false,
+            Editor = spec.Editor,
             Node = node,
         };
     }
 
-    private static string DisplayValue(object? raw, ParameterSpec spec)
+    private static string DisplayValue(object? raw, PortSpec spec)
     {
         if (raw is not null)
         {
@@ -341,13 +346,6 @@ public class EditorViewModel : INotifyPropertyChanged
         return spec.DefaultValue?.ToString() ?? string.Empty;
     }
 
-    private static bool IsPathLike(ParameterSpec spec)
-    {
-        if (spec.Name.Equals("path", StringComparison.OrdinalIgnoreCase)) return true;
-        var d = spec.Description;
-        return d is not null
-            && (d.Contains("path", StringComparison.OrdinalIgnoreCase) || d.Contains("file", StringComparison.OrdinalIgnoreCase));
-    }
 
     // ── INotifyPropertyChanged ─────────────────────────────────────────────
     // ── Globals (work panel) ───────────────────────────────────────────────
@@ -381,12 +379,12 @@ public class EditorViewModel : INotifyPropertyChanged
         // (a pinned input whose global is missing would otherwise fail at run time).
         foreach (var node in _graph.Nodes)
         {
-            foreach (var spec in node.Type.Parameters)
+            foreach (var spec in node.Type.Inputs)
             {
-                if (node.GetRawParameter(spec.Name) is GlobalReference { Name: var rn }
+                if (node.GetRawValue(spec.Name) is GlobalReference { Name: var rn }
                     && string.Equals(rn, name, StringComparison.OrdinalIgnoreCase))
                 {
-                    node.SetParameter(spec.Name, spec.DefaultValue ?? "");
+                    node.SetValue(spec.Name, spec.DefaultValue ?? "");
                 }
             }
         }
@@ -439,7 +437,7 @@ public class EditorViewModel : INotifyPropertyChanged
         if (pe?.Node is not Node node) return;
         if (pe.IsPinned) { Status = $"'{pe.ParamName}' is already pinned."; return; }
 
-        var spec = node.Type.Parameters.FirstOrDefault(p => p.Name == pe.ParamName);
+        var spec = node.Type.Inputs.FirstOrDefault(p => p.Name == pe.ParamName);
         string globalName = $"global_{pe.ParamName}";
         GlobalVariable g = _graph.Globals.FirstOrDefault(x => string.Equals(x.Name, globalName, StringComparison.OrdinalIgnoreCase))
             ?? new GlobalVariable { Name = globalName, DataType = spec?.DataType ?? typeof(string), Value = spec?.DefaultValue };
@@ -448,7 +446,7 @@ public class EditorViewModel : INotifyPropertyChanged
             _graph.Globals.Add(g);
             _globals.Add(new GlobalEntry(g));
         }
-        node.SetParameter(pe.ParamName, new GlobalReference(g.Name));
+        node.SetValue(pe.ParamName, new GlobalReference(g.Name));
         Status = $"'{pe.ParamName}' pinned to global '{g.Name}'.";
         UpdateSelection();
     }
@@ -459,10 +457,10 @@ public class EditorViewModel : INotifyPropertyChanged
         var trimmed = (globalName ?? "").Trim();
         if (trimmed.Length == 0) { Status = "Global name cannot be empty."; return; }
 
-        var spec = node.Type.Parameters.FirstOrDefault(p => p.Name == paramName);
+        var spec = node.Type.Inputs.FirstOrDefault(p => p.Name == paramName);
         var type = spec?.DataType ?? typeof(string);
         object? initial;
-        try { initial = node.GetParameter(paramName); } catch { initial = null; }
+        try { initial = node.GetValue(paramName); } catch { initial = null; }
 
         var existing = _graph.Globals.FirstOrDefault(g => string.Equals(g.Name, trimmed, StringComparison.OrdinalIgnoreCase));
         if (existing is null)
@@ -471,7 +469,7 @@ public class EditorViewModel : INotifyPropertyChanged
             _graph.Globals.Add(existing);
             _globals.Add(new GlobalEntry(existing));
         }
-        node.SetParameter(paramName, new GlobalReference(existing.Name));
+        node.SetValue(paramName, new GlobalReference(existing.Name));
         Status = $"'{paramName}' pinned to global '{existing.Name}'.";
         UpdateSelection();
         CommandManager.InvalidateRequerySuggested();
@@ -482,14 +480,14 @@ public class EditorViewModel : INotifyPropertyChanged
         if (pe?.Node is not Node node) return;
         if (!pe.IsPinned) { Status = $"'{pe.ParamName}' is not pinned."; return; }
 
-        var spec = node.Type.Parameters.FirstOrDefault(p => p.Name == pe.ParamName);
-        object? literal = node.GetRawParameter(pe.ParamName) is GlobalReference { } gr
+        var spec = node.Type.Inputs.FirstOrDefault(p => p.Name == pe.ParamName);
+        object? literal = node.GetRawValue(pe.ParamName) is GlobalReference { } gr
             ? _graph.Globals.FirstOrDefault(g => string.Equals(g.Name, gr.Name, StringComparison.OrdinalIgnoreCase))?.Value
             : null;
         if (literal is null) literal = spec?.DefaultValue;
         if (literal is null) literal = SafeDefault(spec?.DataType ?? typeof(string));
 
-        node.SetParameter(pe.ParamName, literal);
+        node.SetValue(pe.ParamName, literal);
         Status = $"'{pe.ParamName}' unpinned (set to a literal value).";
         UpdateSelection();
     }
@@ -511,9 +509,8 @@ public class EditorViewModel : INotifyPropertyChanged
     {
         if (pe is null || _observable.SelectedNode is not { } sel) return;
         var node = sel.Node;
-        bool isExport = node.Type.Id.Contains("export", StringComparison.OrdinalIgnoreCase);
         string? path;
-        if (isExport)
+        if (pe.IsSave)
         {
             var dlg = new SaveFileDialog { Title = "Choose output file" };
             if (dlg.ShowDialog() != true) return;
@@ -526,7 +523,7 @@ public class EditorViewModel : INotifyPropertyChanged
             path = dlg.FileName;
         }
 
-        var raw = node.GetRawParameter(pe.ParamName);
+        var raw = node.GetRawValue(pe.ParamName);
         if (raw is GlobalReference { } gr)
         {
             var entry = _globals.FirstOrDefault(g => g.Variable.Name == gr.Name);
@@ -534,7 +531,7 @@ public class EditorViewModel : INotifyPropertyChanged
         }
         else
         {
-            node.SetParameter(pe.ParamName, path);
+            node.SetValue(pe.ParamName, path);
         }
         Status = $"'{pe.ParamName}' set to {path}.";
         UpdateSelection();
@@ -558,6 +555,9 @@ public sealed class ParameterEditor
     public string ToggleLabel => IsPinned ? "Unpin" : "Pin";
     public string PinnedTo { get; set; } = "";
     public bool CanBrowse { get; set; }
+    public bool IsSave { get; set; }
+    public bool IsDirectory { get; set; }
+    public IValueEditor? Editor { get; set; }
     public Node? Node { get; set; }
 }
 

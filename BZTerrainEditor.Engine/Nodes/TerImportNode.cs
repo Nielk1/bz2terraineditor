@@ -15,7 +15,7 @@ public sealed class TerImportNode : Node
 
     public override object? GetContentFingerprint()
     {
-        var path = (string?)GetParameter("path");
+        var path = GetValue<string>("path");
         if (string.IsNullOrWhiteSpace(path))
             return "empty-path";
         var info = new FileInfo(path);
@@ -24,9 +24,9 @@ public sealed class TerImportNode : Node
 
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
-        var path = (string?)GetParameter("path");
+        var path = ctx.GetInput<string>("path");
         if (string.IsNullOrWhiteSpace(path))
-            throw new NodeConfigurationException(this, "The 'path' parameter is empty.");
+            throw new NodeConfigurationException(this, "The 'path' input is empty.");
         if (!File.Exists(path))
             throw new NodeConfigurationException(this, $"TER file not found: {path}");
 
@@ -121,9 +121,9 @@ public sealed class TerImportNodeType : NodeType
     public override string Name => "Battlezone TER Import";
     public override string? Description => "Reads a BZ2 (v0-3) or BZCC (v4-6) .TER file from disk.";
 
-    public override IReadOnlyList<ParameterSpec> Parameters { get; } = new[]
+    public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
-        new ParameterSpec("path", typeof(string), null, "Path to the .TER file."),
+        new PortSpec("path", typeof(string), null, new FilePathEditor { IsSave = false, Filter = "TER files (*.ter)|*.ter|All files (*.*)|*.*" }, "Path to the .TER file."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs { get; } = new[]

@@ -25,40 +25,42 @@ public sealed class EvaluationContext
     /// <summary>The run's (linked) cancellation token.</summary>
     public CancellationToken CancellationToken => _session.Token;
 
-    /// <summary>Pulls the value the upstream node produced for the given input port. Throws when unconnected.</summary>
-    public T GetInput<T>(string portName)
+    /// <summary>Resolves the value of an input slot: the connected upstream's value, else its pin/inline value. Throws when there is no value.</summary>
+    public object? GetInput(string portName)
     {
-        var input = _node.Input<T>(portName);
-        if (input.Upstream is not OutputPort<T> upstream)
-            throw new InputNotConnectedException(_node, portName);
-        if (_evaluator.GetCachedValue(upstream.Owner, upstream.Name) is not T value)
-            throw new NodeEvaluationException(_node,
-                $"Upstream '{upstream.FullName}' produced no value for input '{portName}'.", null);
+        var value = ResolveInput(portName);
+        if (value is null)
+            throw new NodeConfigurationException(_node, $"Node '{_node.Id}' requested input '{portName}', but it has no value (not connected, pinned, or set).");
         return value;
     }
 
-    /// <summary>
-    /// Like <see cref="GetInput{T}"/>, but returns false (and default) when the port is
-    /// missing, unconnected, or the upstream produced no value.
-    /// </summary>
+    /// <summary>Like <see cref="GetInput(string)"/>, but typed.</summary>
+    public T GetInput<T>(string portName)
+    {
+        object? value = GetInput(portName);
+        if (value is T typed)
+            return typed;
+        return (T)Convert.ChangeType(value!, typeof(T), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Resolves an input slot's value; returns false (and default) when there is none.</summary>
     public bool TryGetInput<T>(string portName, out T value)
     {
-        if (_node.Ports.OfType<InputPort>().FirstOrDefault(p => p.Name == portName) is not { Upstream: not null } input)
-        {
-            value = default!;
-            return false;
-        }
-        if (input.Upstream is not OutputPort<T> upstream)
-        {
-            value = default!;
-            return false;
-        }
-        if (_evaluator.GetCachedValue(upstream.Owner, upstream.Name) is not T v)
-        {
-            value = default!;
-            return false;
-        }
-        value = v;
-        return true;
+        var raw = ResolveInput(portName);
+        if (raw is null) { value = default!; return false; }
+        if (raw is T typed) { value = typed; return true; }
+        try { value = (T)Convert.ChangeType(raw, typeof(T), System.Globalization.CultureInfo.InvariantCulture); return true; }
+        catch { value = default!; return false; }
+    }
+
+    /// <summary>The connected upstream's value, or the slot's configured (pin/inline) value when unconnected; null when there is none.</summary>
+    private object? ResolveInput(string portName)
+    {
+        var input = _node.Inputs.OfType<InputPort>().FirstOrDefault(p => p.Name == portName);
+        if (input is null)
+            return null;
+        if (input.Upstream is { } upstream)
+            return _evaluator.GetCachedValue(upstream.Owner, upstream.Name);
+        return _node.GetValue(portName);
     }
 }

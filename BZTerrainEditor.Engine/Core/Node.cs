@@ -16,8 +16,6 @@ public abstract class Node
     private readonly List<Port> _ports = new();
     private readonly Dictionary<string, Port> _inputLookup = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Port> _outputLookup = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, object?> _parameters = new(StringComparer.Ordinal);
-    private readonly object _parameterSync = new();
 
     public Node(NodeType type)
     {
@@ -26,8 +24,10 @@ public abstract class Node
             AddPort(typeof(InputPort<>), spec, isInput: true);
         foreach (var spec in type.Outputs)
             AddPort(typeof(OutputPort<>), spec, isInput: false);
-        foreach (var spec in type.Parameters)
-            _parameters[spec.Name] = spec.DefaultValue;
+        // Seed each settable input slot with its declared inline default value.
+        foreach (var spec in type.Inputs)
+            if (spec.DefaultValue is not null)
+                GetInputPort(spec.Name).Value = spec.DefaultValue;
     }
 
     private void AddPort(Type openGeneric, PortSpec spec, bool isInput)
@@ -89,43 +89,51 @@ public abstract class Node
         return port as OutputPort<T> ?? throw new PortTypeMismatchException(port, $"output port of type {typeof(T).Name}");
     }
 
-    #region Parameters
+    #region Input slots (value)
 
-    public IReadOnlyList<ParameterSpec> Parameters => Type.Parameters;
+    /// <summary>The spec of the input slot by that name, throwing when absent.</summary>
+    private PortSpec GetInputSpec(string name)
+        => Type.Inputs.FirstOrDefault(p => p.Name == name)
+           ?? throw new UnknownParameterException(this, name);
 
-    /// <summary>Gets the raw stored parameter value (a <see cref="GlobalReference"/> is not resolved).</summary>
-    public object? GetRawParameter(string name)
+    /// <summary>The input port by that name, throwing when absent.</summary>
+    private InputPort GetInputPort(string name)
     {
-        var spec = GetParameterSpec(name);
-        lock (_parameterSync) return _parameters[spec.Name];
+        if (name is null) throw new ArgumentNullException(nameof(name));
+        if (_inputLookup.TryGetValue(name, out var port) && port is InputPort input)
+            return input;
+        throw new UnknownParameterException(this, name);
     }
 
-    /// <summary>Gets the value of a parameter, resolving any <see cref="GlobalReference"/> through the owning graph.</summary>
-    public object? GetParameter(string name)
+    /// <summary>Gets the slot's stored value without resolving a pin (a literal, or a <see cref="GlobalReference"/>).</summary>
+    public object? GetRawValue(string name) => GetInputPort(name).Value;
+
+    /// <summary>Gets the slot's configured value, resolving a pin through the owning graph (the connection, if any, is excluded).</summary>
+    public object? GetValue(string name)
     {
-        var spec = GetParameterSpec(name);
-        object? raw;
-        lock (_parameterSync) raw = _parameters[spec.Name];
-        return ResolveParameter(spec, raw);
+        var spec = GetInputSpec(name);
+        var raw = GetRawValue(name);
+        return raw is GlobalReference reference ? ResolvePin(spec, reference) : raw;
     }
 
-    public T GetParameter<T>(string name)
+    /// <summary>Gets the slot's configured value as <typeparamref name="T"/>, resolving a pin.</summary>
+    public T GetValue<T>(string name)
     {
-        var value = GetParameter(name);
+        var value = GetValue(name);
         if (value is null) return default!;
         if (value is T typed) return typed;
         return (T)Convert.ChangeType(value, typeof(T), CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Sets a parameter value (numbers/strings/bools/enum names are converted as needed).</summary>
-    public void SetParameter(string name, object? value)
+    /// <summary>Sets the slot's inline value (numbers/strings/bools/enum names are converted as needed; a <see cref="GlobalReference"/> becomes a pin).</summary>
+    public void SetValue(string name, object? value)
     {
-        var spec = GetParameterSpec(name);
+        var spec = GetInputSpec(name);
         object? stored;
         if (value is null)
         {
             if (spec.DataType.IsValueType)
-                throw new ArgumentException($"Parameter '{spec.Name}' ({spec.DataType.Name}) cannot be set to null.", nameof(value));
+                throw new ArgumentException($"Input '{spec.Name}' ({spec.DataType.Name}) cannot be set to null.", nameof(value));
             stored = null;
         }
         else if (value is GlobalReference)
@@ -146,27 +154,24 @@ public abstract class Node
         {
             stored = Convert.ChangeType(value, spec.DataType, CultureInfo.InvariantCulture);
         }
-        lock (_parameterSync) _parameters[spec.Name] = stored;
+        GetInputPort(name).Value = stored;
     }
 
-    private ParameterSpec GetParameterSpec(string name)
-        => Type.Parameters.FirstOrDefault(p => p.Name == name)
-           ?? throw new UnknownParameterException(this, name);
+    /// <summary>Pins the slot to the named global (its value is then read from that global).</summary>
+    public void SetPin(string name, string globalName) => SetValue(name, new GlobalReference(globalName));
 
-    private object? ResolveParameter(ParameterSpec spec, object? raw)
+    /// <summary>Unpins the slot, restoring its declared default value (or null for a value type with none).</summary>
+    public void ClearPin(string name)
     {
-        if (raw is null)
-        {
-            if (spec.DataType.IsValueType)
-                throw new NodeConfigurationException(this, $"Parameter '{spec.Name}' has no value.");
-            return null;
-        }
-        if (raw is not GlobalReference reference)
-            return raw;
+        var spec = GetInputSpec(name);
+        GetInputPort(name).Value = spec.DefaultValue;
+    }
 
+    private object? ResolvePin(PortSpec spec, GlobalReference reference)
+    {
         var graph = Graph
             ?? throw new NodeConfigurationException(this,
-                $"Parameter '{spec.Name}' references global '{reference.Name}', but the node has no graph.");
+                $"Input '{spec.Name}' references global '{reference.Name}', but the node has no graph.");
         var global = graph.Globals.FirstOrDefault(g => string.Equals(g.Name, reference.Name, StringComparison.Ordinal))
             ?? throw new MissingGlobalVariableException(reference.Name, this);
         if (global.Value is null)
@@ -176,7 +181,7 @@ public abstract class Node
         return Convert.ChangeType(global.Value, spec.DataType, CultureInfo.InvariantCulture);
     }
 
-    #endregion Parameters
+    #endregion Input slots (value)
 
     /// <summary>
     /// Extra content identity for the cache stamp (e.g. a file's last-write time).

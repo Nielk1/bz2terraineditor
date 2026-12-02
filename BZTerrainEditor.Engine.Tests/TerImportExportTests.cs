@@ -32,7 +32,7 @@ public class TerImportExportTests : IDisposable
     {
         var graph = new Graph();
         var import = graph.AddNode(StandardNodes.Create()["ter.import"].Create());
-        import.SetParameter("path", path);
+        import.SetValue("path", path);
         return (graph, import);
     }
 
@@ -114,7 +114,7 @@ public class TerImportExportTests : IDisposable
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", file);
+        import.SetValue("path", file);
         var extents = graph.AddNode(registry["extents.int16"].Create());
         graph.Connect(import.Output<Int16[,]>("height16"), extents.Input<Int16[,]>("value"));
 
@@ -137,10 +137,10 @@ public class TerImportExportTests : IDisposable
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", file);
+        import.SetValue("path", file);
         var export = graph.AddNode(registry["ter.export"].Create());
-        export.SetParameter("path", outPath);
-        export.SetParameter("version", 3);
+        export.SetValue("path", outPath);
+        export.SetValue("version", 3);
 
         graph.Connect(import.Output<Int16[,]>("height16"), export.Input<Int16[,]>("height16"));
         graph.Connect(import.Output<UInt32[,]>("info"), export.Input<UInt32[,]>("info"));
@@ -180,11 +180,11 @@ public class TerImportExportTests : IDisposable
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", file);
+        import.SetValue("path", file);
         var convert = graph.AddNode(registry["convert.height"].Create());
         var export = graph.AddNode(registry["ter.export"].Create());
-        export.SetParameter("path", outPath);
-        export.SetParameter("version", 6);
+        export.SetValue("path", outPath);
+        export.SetValue("version", 6);
 
         graph.Connect(import.Output<Int16[,]>("height16"), convert.Input<Int16[,]>("height16"));
         graph.Connect(convert.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
@@ -210,11 +210,11 @@ public class TerImportExportTests : IDisposable
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", file);
+        import.SetValue("path", file);
         var convert = graph.AddNode(registry["convert.height"].Create());
         var export = graph.AddNode(registry["ter.export"].Create());
-        export.SetParameter("path", outPath);
-        export.SetParameter("version", 3);
+        export.SetValue("path", outPath);
+        export.SetValue("version", 3);
 
         graph.Connect(import.Output<float[,]>("height32"), convert.Input<float[,]>("height32"));
         graph.Connect(convert.Output<Int16[,]>("height16"), export.Input<Int16[,]>("height16"));
@@ -239,11 +239,11 @@ public class TerImportExportTests : IDisposable
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", file);
+        import.SetValue("path", file);
         var convert = graph.AddNode(registry["convert.height"].Create());
         var export = graph.AddNode(registry["ter.export"].Create());
-        export.SetParameter("path", outPath);
-        export.SetParameter("version", 6);
+        export.SetValue("path", outPath);
+        export.SetValue("version", 6);
 
         graph.Connect(import.Output<Int16[,]>("height16"), convert.Input<Int16[,]>("height16"));
         graph.Connect(convert.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
@@ -262,7 +262,7 @@ public class TerImportExportTests : IDisposable
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
-        import.SetParameter("path", file);
+        import.SetValue("path", file);
         var preview = graph.AddNode(registry["preview.int16"].Create());
         graph.Connect(import.Output<Int16[,]>("height16"), preview.Input<Int16[,]>("value"));
 

@@ -85,9 +85,6 @@ public sealed class ObservableNode : INotifyPropertyChanged
     public string Id => Node.Id;
     public string Description => Node.Type.Description ?? string.Empty;
 
-    /// <summary>The node's declared parameters (drives parameter editors).</summary>
-    public IReadOnlyList<ParameterSpec> Parameters => Node.Type.Parameters;
-
     public ObservableCollection<ObservablePort> Inputs { get; } = new();
     public ObservableCollection<ObservablePort> Outputs { get; } = new();
 

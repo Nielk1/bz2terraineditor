@@ -20,7 +20,7 @@ public abstract class Port
     public override string ToString() => FullName;
 }
 
-/// <summary>A port data flows into.</summary>
+/// <summary>A port data flows into. Carries the slot's configured value (inline or a pin) in addition to its connection.</summary>
 public abstract class InputPort : Port
 {
     protected InputPort(string name, Type dataType, Node owner) : base(name, dataType, owner) { }
@@ -29,6 +29,15 @@ public abstract class InputPort : Port
     public OutputPort? Upstream { get; internal set; }
 
     public bool IsConnected => Upstream is not null;
+
+    /// <summary>
+    /// The slot's stored value: a literal, or a <see cref="GlobalReference"/> (a pin to a global).
+    /// Null when the slot has neither an inline value nor a pin.
+    /// </summary>
+    public object? Value { get; internal set; }
+
+    /// <summary>The pin stored in this slot (a <see cref="GlobalReference"/>), or null.</summary>
+    public GlobalReference? Pin => Value as GlobalReference;
 }
 
 /// <summary>An input port carrying values of type <typeparamref name="T"/>.</summary>

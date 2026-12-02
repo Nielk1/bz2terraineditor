@@ -34,7 +34,7 @@ public partial class NodeCanvasTestWindow : Window
 
         var value = _graph.AddNode(_registry["value.float"].Create());
         value.Position = new System.Drawing.PointF(430, 300);
-        value.SetParameter("value", 123.45f);
+        value.SetValue("value", 123.45f);
 
         // import.height32 (float[,]) -> extents.value (float[,])
         _graph.Connect(import.Output<float[,]>("height32"), extents.Input<float[,]>("value"));
@@ -58,7 +58,7 @@ public partial class NodeCanvasTestWindow : Window
         foreach (var node in _graph.Nodes)
         {
             if (node.Type.Id == "ter.import")
-                node.SetParameter("path", path);
+                node.SetValue("path", path);
         }
     }
 

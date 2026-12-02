@@ -24,14 +24,14 @@ public sealed class PreviewNode<T> : Node where T : struct
         cancellation.ThrowIfCancellationRequested();
         var array = ctx.GetInput<T[,]>("value");
 
-        double min = GetParameter<double>("min");
-        double max = GetParameter<double>("max");
+        double min = ctx.GetInput<double>("min");
+        double max = ctx.GetInput<double>("max");
         if (min < 0 || max < 0 || max <= min)
         {
             (min, max) = RangeOf(array);
             if (max - min < double.Epsilon) max = min + 1;
         }
-        var mode = GetParameter<PreviewColorMode>("colorMode");
+        var mode = ctx.GetInput<PreviewColorMode>("colorMode");
 
         int rows = array.GetLength(0), cols = array.GetLength(1);
         var isHue = mode == PreviewColorMode.Hue;
@@ -109,19 +109,15 @@ public sealed class PreviewNodeType<T> : NodeType where T : struct
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
-        new PortSpec("value", typeof(T[,])),
+        new PortSpec("value", typeof(T[,]), "A 2D numeric array to render."),
+        new PortSpec("min", typeof(double), -1.0, new NumberEditor(), "Display minimum (< 0 = auto)."),
+        new PortSpec("max", typeof(double), -1.0, new NumberEditor(), "Display maximum (< 0 = auto)."),
+        new PortSpec("colorMode", typeof(PreviewColorMode), PreviewColorMode.Greyscale, new EnumEditor(), "Color ramp used for the preview."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs { get; } = new[]
     {
         new PortSpec("image", typeof(ImageMap8)),
-    };
-
-    public override IReadOnlyList<ParameterSpec> Parameters { get; } = new[]
-    {
-        new ParameterSpec("min", typeof(double), -1.0, "Display minimum (< 0 = auto)."),
-        new ParameterSpec("max", typeof(double), -1.0, "Display maximum (< 0 = auto)."),
-        new ParameterSpec("colorMode", typeof(PreviewColorMode), PreviewColorMode.Greyscale),
     };
 
     public override Node Create() => new PreviewNode<T>(this);

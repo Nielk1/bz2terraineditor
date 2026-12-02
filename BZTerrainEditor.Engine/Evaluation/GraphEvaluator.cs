@@ -142,21 +142,24 @@ public sealed class GraphEvaluator
     {
         var hash = Stamp.New();
         hash = Stamp.Mix(hash, node.Id);
-        foreach (var spec in node.Type.Parameters)
-        {
-            hash = Stamp.Mix(hash, spec.Name);
-            hash = Stamp.Mix(hash, Stamp.ValueHash(node.GetParameter(spec.Name)));
-        }
         foreach (var port in node.Inputs)
         {
-            if (port is not InputPort { Upstream: not null } input)
+            if (port is not InputPort input)
                 continue;
-            var upstream = input.Upstream!.Owner;
             hash = Stamp.Mix(hash, port.Name);
-            hash = Stamp.Mix(hash, upstream.Id);
-            if (!_cache.TryGetValue(upstream, out var upstreamEntry))
-                throw new InvalidOperationException($"Internal: upstream node '{upstream.Id}' is not cached.");
-            hash = Stamp.Mix(hash, upstreamEntry.Stamp);
+            if (input.Upstream is { } upstream)
+            {
+                var upOwner = upstream.Owner;
+                if (!_cache.TryGetValue(upOwner, out var upstreamEntry))
+                    throw new InvalidOperationException($"Internal: upstream node '{upOwner.Id}' is not cached.");
+                hash = Stamp.Mix(hash, upOwner.Id);
+                hash = Stamp.Mix(hash, upstreamEntry.Stamp);
+            }
+            else
+            {
+                // Unconnected slot: its configured value (a resolved pin, or the inline value) is part of the stamp.
+                hash = Stamp.Mix(hash, Stamp.ValueHash(node.GetValue(port.Name)));
+            }
         }
         return Stamp.Mix(hash, Stamp.ValueHash(node.GetContentFingerprint()));
     }

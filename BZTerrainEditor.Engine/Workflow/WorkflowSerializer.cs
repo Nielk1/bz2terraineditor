@@ -70,9 +70,9 @@ public static class WorkflowSerializer
                 X = node.Position.X,
                 Y = node.Position.Y,
             };
-            foreach (var spec in node.Type.Parameters)
+            foreach (var spec in node.Type.Inputs)
             {
-                var raw = node.GetRawParameter(spec.Name);
+                var raw = node.GetRawValue(spec.Name);
                 if (raw is not null)
                     nodeDoc.Params[spec.Name] = ValueToText(raw);
             }
@@ -123,10 +123,10 @@ public static class WorkflowSerializer
             node.Id = nodeDoc.Id;
             node.Position = new PointF(nodeDoc.X, nodeDoc.Y);
             graph.AddNode(node);
-            foreach (var spec in node.Type.Parameters)
+            foreach (var spec in node.Type.Inputs)
             {
                 if (nodeDoc.Params.TryGetValue(spec.Name, out var text) && text != "null")
-                    node.SetParameter(spec.Name, ParseParameter(text, spec.DataType));
+                    node.SetValue(spec.Name, ParseParameter(text, spec.DataType));
             }
         }
 
@@ -187,7 +187,8 @@ public static class WorkflowSerializer
 
     private static object? ParseParameter(string text, Type type)
     {
-        if (text.Length > 0 && text[0] == '$' && type == typeof(string))
+        // A '$'-prefixed value is a pin to a global, regardless of the slot's data type.
+        if (text.Length > 0 && text[0] == '$')
             return new GlobalReference(text[1..]);
         return ParseValue(text, type);
     }

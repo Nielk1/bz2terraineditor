@@ -42,7 +42,7 @@ public class EvaluatorTests
         var evaluator = new GraphEvaluator(graph);
 
         await evaluator.PullAsync<int>(output);
-        source.SetParameter("value", 5);
+        source.SetValue("value", 5);
         Assert.Equal(10, await evaluator.PullAsync<int>(output));
         Assert.Equal(2, _calls);
     }
@@ -185,7 +185,7 @@ public class EvaluatorTests
         var graph = new Graph();
         graph.Globals.Add(new GlobalVariable { Name = "g", DataType = typeof(int) });
         var value = graph.AddNode(StandardNodes.Create()["value.int"].Create());
-        value.SetParameter("value", new GlobalReference("g"));
+        value.SetValue("value", new GlobalReference("g"));
 
         var evaluator = new GraphEvaluator(graph);
 
@@ -202,7 +202,7 @@ public class EvaluatorTests
         var graph = new Graph();
         graph.Globals.Add(new GlobalVariable { Name = "g", DataType = typeof(int) }); // no value
         var value = graph.AddNode(StandardNodes.Create()["value.int"].Create());
-        value.SetParameter("value", new GlobalReference("g"));
+        value.SetValue("value", new GlobalReference("g"));
 
         var ex = await Record.ExceptionAsync(async () => await new GraphEvaluator(graph).PullAsync<int>(value.Output<int>("value")));
         Assert.IsType<MissingGlobalVariableException>(ex);
