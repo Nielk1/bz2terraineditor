@@ -61,6 +61,7 @@ public class EditorViewModel : INotifyPropertyChanged
         MoveGlobalDownCommand = new RelayCommand(p => MoveGlobal(p as GlobalEntry, +1), p => p is GlobalEntry);
         TogglePinCommand = new RelayCommand(p => TogglePinParameter(p as ParameterEditor), p => p is ParameterEditor);
         BrowsePathCommand = new RelayCommand(p => BrowsePath(p as ParameterEditor), p => p is ParameterEditor);
+        ApplyOneCommand = new RelayCommand(p => ApplyOne(p as ParameterEditor), p => p is ParameterEditor);
 
         NodeTypes = _registry.All
                          .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
@@ -82,6 +83,7 @@ public class EditorViewModel : INotifyPropertyChanged
     public ICommand MoveGlobalDownCommand { get; }
     public ICommand TogglePinCommand { get; }
     public ICommand BrowsePathCommand { get; }
+    public ICommand ApplyOneCommand { get; }
 
     // ── Bindable state ─────────────────────────────────────────────────────
     public IReadOnlyList<NodeType> NodeTypes { get; }
@@ -235,6 +237,57 @@ public class EditorViewModel : INotifyPropertyChanged
         UpdateSelection();
     }
 
+    /// <summary>Applies a single slot's edited text to the node (pressing Enter in a field).</summary>
+    private void ApplyOne(ParameterEditor? pe)
+    {
+        if (pe is null || pe.Node is not Node node) return;
+        if (pe.IsPinned)
+        {
+            Status = $"'{pe.ParamName}' is pinned to '{pe.PinnedTo}'; unpin it to edit the value.";
+            return;
+        }
+
+        if (!pe.IsValid)
+        {
+            Status = $"'{pe.ParamName}': {pe.ErrorMessage}";
+            return;
+        }
+
+        var text = (pe.Text ?? string.Empty).Trim();
+        try
+        {
+            if (text.StartsWith('$'))
+            {
+                PinParameterTo(node, pe.ParamName, text.Substring(1));
+            }
+            else if (text.Length > 0)
+            {
+                node.SetValue(pe.ParamName, text);
+            }
+            else
+            {
+                var spec = node.Type.Inputs.FirstOrDefault(p => p.Name == pe.ParamName);
+                if (spec is { DefaultValue: not null })
+                {
+                    node.SetValue(pe.ParamName, spec.DefaultValue);
+                }
+                else
+                {
+                    Status = $"'{pe.ParamName}' is empty.";
+                    return;
+                }
+            }
+            Status = $"'{pe.ParamName}' applied.";
+        }
+        catch (Exception ex)
+        {
+            Status = $"'{pe.ParamName}': {ex.GetBaseException().Message}";
+            return;
+        }
+        UpdateSelection();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
     // ── Run ────────────────────────────────────────────────────────────────
     public async Task RunAsync()
     {
@@ -326,14 +379,14 @@ public class EditorViewModel : INotifyPropertyChanged
             ParamName = spec.Name,
             TypeName = TypeDisplay.Name(spec.DataType),
             Description = spec.Description ?? string.Empty,
+            Editor = spec.Editor,
+            Node = node,
             Text = text,
             IsPinned = pinned,
             PinnedTo = pinned ? reference.Name : string.Empty,
             CanBrowse = filePath is not null,
             IsSave = filePath?.IsSave ?? false,
             IsDirectory = filePath?.IsDirectory ?? false,
-            Editor = spec.Editor,
-            Node = node,
         };
     }
 
@@ -544,21 +597,70 @@ public class EditorViewModel : INotifyPropertyChanged
 }
 
 /// <summary>A single editable parameter row in the "Selected" tab (value + pin-to-global + file browse).</summary>
-public sealed class ParameterEditor
+public sealed class ParameterEditor : INotifyPropertyChanged
 {
+    private string _text = "";
+    private bool _isValid = true;
+    private string _errorMessage = "";
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public string Name { get; set; } = "";
     public string ParamName { get; set; } = "";
     public string TypeName { get; set; } = "";
     public string Description { get; set; } = "";
-    public string Text { get; set; } = "";
     public bool IsPinned { get; set; }
-    public string ToggleLabel => IsPinned ? "Unpin" : "Pin";
     public string PinnedTo { get; set; } = "";
     public bool CanBrowse { get; set; }
     public bool IsSave { get; set; }
     public bool IsDirectory { get; set; }
     public IValueEditor? Editor { get; set; }
     public Node? Node { get; set; }
+
+    /// <summary>True when this slot expects a number (its editor is a <see cref="NumberEditor"/>).</summary>
+    public bool IsNumeric => Editor is NumberEditor;
+
+    /// <summary>
+    /// The field text. Validated as it changes (numeric slots must hold a well-formed number); raises
+    /// <see cref="IsValid"/> and <see cref="ErrorMessage"/>.
+    /// </summary>
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            _text = value ?? "";
+            UpdateValidation();
+            OnPropertyChanged(nameof(Text));
+            OnPropertyChanged(nameof(IsValid));
+            OnPropertyChanged(nameof(ErrorMessage));
+        }
+    }
+
+    public bool IsValid => _isValid;
+    public string ErrorMessage => _errorMessage;
+
+    private void UpdateValidation()
+    {
+        var t = _text.Trim();
+        if (t.Length == 0 || t.StartsWith('$'))
+        {
+            _isValid = true;
+            _errorMessage = "";
+            return;
+        }
+        if (IsNumeric && !double.TryParse(t, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
+        {
+            _isValid = false;
+            _errorMessage = "Enter a valid number.";
+            return;
+        }
+        _isValid = true;
+        _errorMessage = "";
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 /// <summary>UI wrapper for an engine <see cref="GlobalVariable"/> in the "Globals" work panel.</summary>

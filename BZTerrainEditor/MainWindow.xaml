@@ -90,11 +90,12 @@
 
         <Style TargetType="TextBox">
             <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
-            <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Gray1}" />
+            <Setter Property="Background" Value="#FF252526" />
             <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray4}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CaretBrush" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
-            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="MinHeight" Value="28" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -109,11 +110,96 @@
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
                             </Trigger>
+                            <Trigger Property="Validation.HasError" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FFE06C75" />
+                                <Setter TargetName="bd" Property="Background" Value="#22E06C75" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Consistent square toggle for pinning a slot to a global; highlighted while pinned. -->
+        <Style x:Key="PinToggle" TargetType="ToggleButton">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="bd" Background="{DynamicResource MahApps.Brushes.Gray2}"
+                                BorderBrush="{DynamicResource MahApps.Brushes.Gray4}" BorderThickness="1" CornerRadius="3">
+                            <iconPacks:PackIconMaterial x:Name="icon" Kind="Pin" Width="15" Height="15"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                                <Setter TargetName="icon" Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A slot editor field: fills the width; turns red (with a tooltip) when its value is invalid. -->
+        <Style x:Key="ParamFieldTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsValid}" Value="False">
+                    <Setter Property="BorderBrush" Value="#FFE06C75" />
+                    <Setter Property="ToolTip" Value="{Binding ErrorMessage}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- A parameter slot row: name + type, description, then the editor (fills) + pin + optional Browse. -->
+        <DataTemplate x:Key="ParamEditorRow">
+            <StackPanel Margin="0,0,0,10">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding TypeName}" FontSize="10" Opacity="0.55" Margin="6,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding Description}" FontSize="10" Opacity="0.6" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Style="{StaticResource ParamFieldTextBox}"
+                             Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Return"
+                                        Command="{Binding DataContext.ApplyOneCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <ToggleButton Grid.Column="1" Style="{StaticResource PinToggle}" Margin="6,0,0,0"
+                                  IsChecked="{Binding IsPinned, Mode=OneWay}"
+                                  Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip="Pin to a global (or unpin). Press Enter to apply." />
+                    <Button Grid.Column="2" Content="Browse…" Margin="4,0,0,0" Padding="8,0"
+                            Command="{Binding DataContext.BrowsePathCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}"
+                            Visibility="{Binding CanBrowse, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+
     </mah:MetroWindow.Resources>
     <DockPanel TextElement.Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}">
         <!-- Toolbar -->
@@ -276,30 +362,8 @@
                             <Button Content="Apply inputs" Padding="10,3" Command="{Binding ApplyParametersCommand}" />
                         </WrapPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
-                            <ItemsControl ItemsSource="{Binding ParameterEditors}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="0,0,0,8">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding TypeName}" FontSize="10" Opacity="0.55" Margin="6,0,0,0" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding Description}" FontSize="10" Opacity="0.6" TextWrapping="Wrap" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
-                                                <Button Content="{Binding ToggleLabel}" Width="52" Margin="4,0,0,0"
-                                                        ToolTip="Pin this input to a global (or unpin it)"
-                                                        Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}" />
-                                                <Button Content="Browse…" Padding="6,0" Margin="2,0,0,0"
-                                                        Command="{Binding DataContext.BrowsePathCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}"
-                                                        Visibility="{Binding CanBrowse, Converter={StaticResource BoolToVis}}" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding ParameterEditors}"
+                                          ItemTemplate="{StaticResource ParamEditorRow}" />
                         </ScrollViewer>
                     </DockPanel>
                 </TabItem>
