@@ -1,3 +1,4 @@
+using System.Numerics;
 using BZTerrainEditor.Engine.Core;
 using BZTerrainEditor.Engine.Evaluation;
 using BZTerrainEditor.Engine.Types;
@@ -15,7 +16,7 @@ public enum PreviewColorMode
 }
 
 /// <summary>Renders one channel of a numeric 2D array as an 8-bit image map (for previews and export).</summary>
-public sealed class PreviewNode<T> : Node where T : struct
+public sealed class PreviewNode<T> : Node where T : struct, INumber<T>
 {
     internal PreviewNode(NodeType type) : base(type) { }
 
@@ -24,19 +25,23 @@ public sealed class PreviewNode<T> : Node where T : struct
         cancellation.ThrowIfCancellationRequested();
         var array = ctx.GetInput<T[,]>("value");
 
-        double min = ctx.GetInput<double>("min");
-        double max = ctx.GetInput<double>("max");
-        if (min < 0 || max < 0 || max <= min)
-        {
+        // min/max share the array's element type; a negative bound (or a non-increasing range) means "auto".
+        T min = ctx.GetInput<T>("min");
+        T max = ctx.GetInput<T>("max");
+        if (min < T.Zero || max < T.Zero || max <= min)
             (min, max) = RangeOf(array);
-            if (max - min < double.Epsilon) max = min + 1;
-        }
+
+        double minD = Convert.ToDouble(min);
+        double maxD = Convert.ToDouble(max);
+        if (maxD <= minD)
+            maxD = minD + 1;
+        double range = maxD - minD;
+
         var mode = ctx.GetInput<PreviewColorMode>("colorMode");
 
         int rows = array.GetLength(0), cols = array.GetLength(1);
         var isHue = mode == PreviewColorMode.Hue;
         var pixels = isHue ? new byte[cols * rows * 3] : new byte[cols * rows];
-        double range = max - min;
 
         for (int y = 0; y < rows; y++)
         {
@@ -44,7 +49,7 @@ public sealed class PreviewNode<T> : Node where T : struct
             for (int x = 0; x < cols; x++)
             {
                 double value = Convert.ToDouble(array[y, x]);
-                double t = Math.Clamp((value - min) / range, 0.0, 1.0);
+                double t = Math.Clamp((value - minD) / range, 0.0, 1.0);
                 if (isHue)
                 {
                     HslToRgb(t * 360.0, 1.0, 0.5, out var r, out var g, out var b);
@@ -67,17 +72,19 @@ public sealed class PreviewNode<T> : Node where T : struct
             new Dictionary<string, object?>(StringComparer.Ordinal) { ["image"] = image });
     }
 
-    private static (double Min, double Max) RangeOf(T[,] array)
+    private static (T Min, T Max) RangeOf(T[,] array)
     {
-        double min = double.MaxValue, max = double.MinValue;
+        if (array.Length == 0)
+            return (T.Zero, T.One);
+        T min = array[0, 0];
+        T max = array[0, 0];
         for (int y = 0; y < array.GetLength(0); y++)
             for (int x = 0; x < array.GetLength(1); x++)
             {
-                double v = Convert.ToDouble(array[y, x]);
+                T v = array[y, x];
                 if (v < min) min = v;
                 if (v > max) max = v;
             }
-        if (min == double.MaxValue) { min = 0; max = 1; }
         return (min, max);
     }
 
@@ -100,7 +107,7 @@ public sealed class PreviewNode<T> : Node where T : struct
 }
 
 /// <summary>The type of a <see cref="PreviewNode{T}"/> for numeric element type <typeparamref name="T"/>.</summary>
-public sealed class PreviewNodeType<T> : NodeType where T : struct
+public sealed class PreviewNodeType<T> : NodeType where T : struct, INumber<T>
 {
     public PreviewNodeType(string id) : base(id) { }
 
@@ -110,8 +117,8 @@ public sealed class PreviewNodeType<T> : NodeType where T : struct
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
         new PortSpec("value", typeof(T[,]), "A 2D numeric array to render."),
-        new PortSpec("min", typeof(double), -1.0, new NumberEditor(), "Display minimum (< 0 = auto)."),
-        new PortSpec("max", typeof(double), -1.0, new NumberEditor(), "Display maximum (< 0 = auto)."),
+        new PortSpec("min", typeof(T), T.Zero, new NumberEditor(), "Display minimum (negative, or a max <= min, = auto)."),
+        new PortSpec("max", typeof(T), T.Zero, new NumberEditor(), "Display maximum (negative, or a max <= min, = auto)."),
         new PortSpec("colorMode", typeof(PreviewColorMode), PreviewColorMode.Greyscale, new EnumEditor(), "Color ramp used for the preview."),
     };
 

@@ -277,6 +277,65 @@ public class TerImportExportTests : IDisposable
         Assert.Equal(image.W * image.H, image.Pixels.Length);
     }
 
+    [Fact]
+    public void Preview_MinMaxMatchElementType()
+    {
+        var registry = StandardNodes.Create();
+        var cases = new (string Id, Type Element)[]
+        {
+            ("preview.int16", typeof(short)),
+            ("preview.float32", typeof(float)),
+            ("preview.float64", typeof(double)),
+            ("preview.uint4", typeof(UInt4)),
+            ("preview.uint32", typeof(uint)),
+            ("preview.uint8", typeof(byte)),
+        };
+        foreach (var (id, element) in cases)
+        {
+            var inputs = registry[id].Inputs;
+            Assert.Equal(element, inputs.Single(p => p.Name == "min").DataType);
+            Assert.Equal(element, inputs.Single(p => p.Name == "max").DataType);
+        }
+    }
+
+    [Fact]
+    public async Task Preview_UInt4_ExplicitRangeDrivesOutput()
+    {
+        // A 2x2 channel: [[0, 15], [5, 10]]
+        var data = new UInt4[2, 2] { { new UInt4(0), new UInt4(15) }, { new UInt4(5), new UInt4(10) } };
+        var sourceType = new TestFunctionNodeType("test.uint4source", null,
+            new[] { new PortSpec("value", typeof(UInt4[,])) },
+            (ctx, ct) => ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["value"] = data }));
+        var registry = StandardNodes.Create();
+
+        // Auto range (default 0/0 -> data range [0,15]).
+        var autoGraph = new Graph();
+        var autoSource = autoGraph.AddNode(sourceType.Create());
+        var autoPreview = autoGraph.AddNode(registry["preview.uint4"].Create());
+        autoGraph.Connect(autoSource.Output<UInt4[,]>("value"), autoPreview.Input<UInt4[,]>("value"));
+        var autoImage = await new GraphEvaluator(autoGraph).PullAsync<ImageMap8>(autoPreview.Output<ImageMap8>("image"));
+        Assert.Equal("gray8", autoImage.Format);
+        Assert.Equal(0, autoImage.Pixels[0]);          // value 0 (min) -> black
+        Assert.Equal(255, autoImage.Pixels[1]);        // value 15 (max) -> white
+        Assert.InRange(autoImage.Pixels[2], 80, 90);   // value 5 -> ~1/3 through
+
+        // Explicit UInt4 range [5,10]: below min -> black, at max -> white.
+        var explicitGraph = new Graph();
+        var explicitSource = explicitGraph.AddNode(sourceType.Create());
+        var explicitPreview = explicitGraph.AddNode(registry["preview.uint4"].Create());
+        explicitPreview.SetValue("min", new UInt4(5));
+        explicitPreview.SetValue("max", new UInt4(10));
+        explicitGraph.Connect(explicitSource.Output<UInt4[,]>("value"), explicitPreview.Input<UInt4[,]>("value"));
+        var explicitImage = await new GraphEvaluator(explicitGraph).PullAsync<ImageMap8>(explicitPreview.Output<ImageMap8>("image"));
+        Assert.Equal(0, explicitImage.Pixels[0]);      // value 0 (below min) -> black
+        Assert.Equal(0, explicitImage.Pixels[2]);      // value 5 (= min) -> black
+        Assert.Equal(255, explicitImage.Pixels[3]);    // value 10 (= max) -> white
+
+        // The value-5 pixel differs between auto and explicit, proving the typed min/max drive output.
+        Assert.NotEqual(autoImage.Pixels[2], explicitImage.Pixels[2]);
+    }
+
     private static void AssertGridsEqual<T>(T[,] a, T[,] b)
     {
         Assert.Equal(a.GetLength(0), b.GetLength(0));

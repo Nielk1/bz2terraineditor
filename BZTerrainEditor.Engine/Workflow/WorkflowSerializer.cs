@@ -182,7 +182,17 @@ public static class WorkflowSerializer
         if (type == typeof(string)) return text;
         if (type == typeof(bool)) return bool.Parse(text);
         if (type.IsEnum) return Enum.Parse(type, text, ignoreCase: true);
-        return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+        try
+        {
+            return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+        }
+        catch (OverflowException)
+        {
+            // A stored value that no longer fits the slot's type (e.g. a legacy negative 'auto'
+            // sentinel loaded into a now-unsigned min/max) degrades to the type's default instead
+            // of failing the whole load. Genuinely malformed values still throw (FormatException).
+            return Activator.CreateInstance(type)!;
+        }
     }
 
     private static object? ParseParameter(string text, Type type)

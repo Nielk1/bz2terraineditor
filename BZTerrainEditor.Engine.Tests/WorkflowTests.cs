@@ -85,6 +85,19 @@ public class WorkflowTests
     }
 
     [Fact]
+    public void Deserialize_LegacyNegativeMinMaxOnUnsignedPreview_DegradesToDefault()
+    {
+        // Legacy files stored the 'auto' min/max as -1 (a double). Now that min/max are typed to the
+        // element type, a negative value no longer fits an unsigned slot and must degrade to the
+        // type default (0) instead of failing the whole load.
+        const string json = """{ "Format": "bzter.workflow/1", "Nodes": [ { "Id": "n1", "Type": "preview.uint8", "Params": { "min": "-1", "max": "20" } } ] }""";
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create());
+        var node = restored["n1"];
+        Assert.Equal(0, node.GetValue<byte>("min"));    // -1 -> out of range for byte -> default (auto)
+        Assert.Equal(20, node.GetValue<byte>("max"));   // 20 fits in byte -> preserved
+    }
+
+    [Fact]
     public void SaveLoad_RoundTripsThroughDisk()
     {
         var path = Path.Combine(Path.GetTempPath(), $"bzter-workflow-{Guid.NewGuid():N}.json");
