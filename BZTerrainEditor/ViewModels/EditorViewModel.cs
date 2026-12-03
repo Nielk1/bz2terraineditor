@@ -847,6 +847,9 @@ public sealed class EnumOption : INotifyPropertyChanged
         set { if (_isChecked == value) return; _isChecked = value; OnPropertyChanged(); }
     }
 
+    /// <summary>Rendered when shown as text (e.g. the closed combo button): the option's display name.</summary>
+    public override string ToString() => Display;
+
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
