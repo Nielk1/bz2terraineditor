@@ -214,16 +214,21 @@ public class EditorViewModel : INotifyPropertyChanged
         foreach (var pe in _parameterEditors)
         {
             if (pe.IsPinned) continue; // already bound to a global; leave it
-            string text = pe.Text ?? "";
             try
             {
-                if (text.StartsWith('$'))
+                if (pe.IsEnum)
                 {
-                    PinParameterTo(node.Node, pe.ParamName, text.Substring(1));
+                    var value = BuildEnumValue(node.Node, pe);
+                    if (value is null) continue; // nothing selected (e.g. an empty [Flags] choice)
+                    node.Node.SetValue(pe.ParamName, value);
                 }
                 else
                 {
-                    node.Node.SetValue(pe.ParamName, text);
+                    string text = pe.Text ?? "";
+                    if (text.StartsWith('$'))
+                        PinParameterTo(node.Node, pe.ParamName, text.Substring(1));
+                    else
+                        node.Node.SetValue(pe.ParamName, text);
                 }
                 applied++;
             }
@@ -244,6 +249,31 @@ public class EditorViewModel : INotifyPropertyChanged
         if (pe.IsPinned)
         {
             Status = $"'{pe.ParamName}' is pinned to '{pe.PinnedTo}'; unpin it to edit the value.";
+            return;
+        }
+
+        if (pe.IsEnum)
+        {
+            var value = BuildEnumValue(node, pe);
+            if (value is null)
+            {
+                Status = $"'{pe.ParamName}': no value selected.";
+                return;
+            }
+            if (Equals(node.GetRawValue(pe.ParamName), value))
+                return; // unchanged (e.g. the initial selection bind) - skip a needless rebuild
+            try
+            {
+                node.SetValue(pe.ParamName, value);
+                Status = $"'{pe.ParamName}' applied.";
+            }
+            catch (Exception ex)
+            {
+                Status = $"'{pe.ParamName}': {ex.GetBaseException().Message}";
+                return;
+            }
+            UpdateSelection();
+            CommandManager.InvalidateRequerySuggested();
             return;
         }
 
@@ -373,7 +403,7 @@ public class EditorViewModel : INotifyPropertyChanged
         bool pinned = reference is not null;
         string text = pinned ? "$" + reference.Name : DisplayValue(raw, spec);
         var filePath = spec.Editor as FilePathEditor;
-        return new ParameterEditor
+        var pe = new ParameterEditor
         {
             Name = spec.Name,
             ParamName = spec.Name,
@@ -388,7 +418,117 @@ public class EditorViewModel : INotifyPropertyChanged
             IsSave = filePath?.IsSave ?? false,
             IsDirectory = filePath?.IsDirectory ?? false,
         };
+
+        // Enum slots render as a combo (single-select) or a checkbox multi-select ([Flags]); the
+        // options are discovered generically from the slot's enum type at edit time.
+        if (spec.Editor is EnumEditor && spec.DataType.IsEnum)
+        {
+            pe.IsEnum = true;
+            (pe.EnumOptions, pe.SelectedEnumOption, pe.IsFlags) =
+                BuildEnumOptions(spec.DataType, ResolveEnumCurrent(node, spec, raw, pinned));
+            if (pe.IsFlags)
+            {
+                pe.FlagsSummary = ComputeFlagsSummary(pe.EnumOptions);
+                foreach (var opt in pe.EnumOptions)
+                    opt.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName == nameof(EnumOption.IsChecked))
+                            pe.FlagsSummary = ComputeFlagsSummary(pe.EnumOptions);
+                    };
+            }
+        }
+        return pe;
     }
+
+    /// <summary>
+    /// Builds the selectable options for an enum slot: every defined value (plain enums), or the
+    /// single-bit flags with their checked state ([Flags] enums). Generic over the enum type - no
+    /// per-type special-casing. Returns the options, the selected option (plain enums) and whether
+    /// the enum is a flags enum.
+    /// </summary>
+    private static (IReadOnlyList<EnumOption> Options, EnumOption? Selected, bool IsFlags) BuildEnumOptions(Type enumType, object? current)
+    {
+        bool isFlags = enumType.GetCustomAttributes(typeof(FlagsAttribute), inherit: false).Length > 0;
+        // Enum.GetValues returns the typed array (e.g. PreviewColorMode[]), which cannot be cast to
+        // object[] (value-type arrays aren't arrays of object). Box the elements ourselves so the
+        // rest of the method can treat each as object.
+        var defined = new List<object>();
+        foreach (var item in Enum.GetValues(enumType))
+            defined.Add(item!);
+
+        if (!isFlags)
+        {
+            var options = new List<EnumOption>();
+            EnumOption? selected = null;
+            foreach (var v in defined)
+            {
+                var option = new EnumOption { Display = Enum.GetName(enumType, v) ?? v.ToString()!, Value = v };
+                options.Add(option);
+                if (current is not null && v.Equals(current))
+                    selected = option;
+            }
+            return (options.AsReadOnly(), selected, false);
+        }
+
+        long currentBits = 0;
+        if (current is not null)
+        {
+            try { currentBits = Convert.ToInt64(current, CultureInfo.InvariantCulture); } catch { currentBits = 0; }
+        }
+
+        var flags = new List<EnumOption>();
+        foreach (var v in defined)
+        {
+            long bit;
+            try { bit = Convert.ToInt64(v, CultureInfo.InvariantCulture); } catch { continue; }
+            if (bit == 0) continue;                    // skip "None"
+            if ((bit & (bit - 1)) != 0) continue;     // skip combined values (not a single flag)
+            flags.Add(new EnumOption { Display = Enum.GetName(enumType, v) ?? v.ToString()!, Value = v, IsChecked = (currentBits & bit) == bit });
+        }
+        return (flags.AsReadOnly(), null, true);
+    }
+
+    /// <summary>Resolves the slot's current value to the enum type (a pin reads through to its global; best effort).</summary>
+    private static object? ResolveEnumCurrent(Node node, PortSpec spec, object? raw, bool pinned)
+    {
+        try
+        {
+            object? value = pinned ? node.GetValue(spec.Name) : raw;
+            if (value is not null && value.GetType() != spec.DataType)
+                value = Convert.ChangeType(value, spec.DataType, CultureInfo.InvariantCulture);
+            return value;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The "Read, Write" (or "(none)") label shown on a closed [Flags] combo.</summary>
+    private static string ComputeFlagsSummary(IReadOnlyList<EnumOption> options)
+    {
+        var names = options.Where(o => o.IsChecked).Select(o => o.Display).ToList();
+        return names.Count == 0 ? "(none)" : string.Join(", ", names);
+    }
+
+    /// <summary>Combines a <see cref="ParameterEditor"/> enum selection (one value, or the checked flags) into the slot's enum value.</summary>
+    private static object? BuildEnumValue(Node node, ParameterEditor pe)
+    {
+        var spec = node.Type.Inputs.FirstOrDefault(p => p.Name == pe.ParamName);
+        if (spec is null || !spec.DataType.IsEnum) return null;
+
+        if (pe.IsFlags)
+        {
+            long bits = 0;
+            foreach (var opt in pe.EnumOptions)
+                if (opt.IsChecked)
+                {
+                    try { bits |= Convert.ToInt64(opt.Value, CultureInfo.InvariantCulture); } catch { }
+                }
+            return Enum.ToObject(spec.DataType, bits);
+        }
+        return pe.SelectedEnumOption?.Value;
+    }
+
+    /// <summary>Public entry point for committing one parameter (Enter, combo selection, [Flags] toggle-close).</summary>
+    public void ApplyParameter(ParameterEditor? pe) => ApplyOne(pe);
 
     private static string DisplayValue(object? raw, PortSpec spec)
     {
@@ -617,6 +757,29 @@ public sealed class ParameterEditor : INotifyPropertyChanged
     public IValueEditor? Editor { get; set; }
     public Node? Node { get; set; }
 
+    // Enum editing: a single-select combo for plain enums, a checkbox multi-select for [Flags].
+    public bool IsEnum { get; set; }
+    public bool IsFlags { get; set; }
+    public IReadOnlyList<EnumOption> EnumOptions { get; set; } = Array.Empty<EnumOption>();
+    public EnumOption? SelectedEnumOption { get; set; }
+    private string _flagsSummary = "(none)";
+
+    /// <summary>True for a plain (non-enum) field - drives the text box's visibility.</summary>
+    public bool IsNotEnum => !IsEnum;
+    /// <summary>True for a plain enum (single-select combo).</summary>
+    public bool IsSingleEnum => IsEnum && !IsFlags;
+    /// <summary>True for a [Flags] enum (checkbox multi-select combo).</summary>
+    public bool IsFlagsEnum => IsFlags;
+    /// <summary>Whether the value selector is interactive (disabled while the slot is pinned to a global).</summary>
+    public bool IsEditorEnabled => !IsPinned;
+
+    /// <summary>Live "Read, Write" (or "(none)") summary shown on the closed [Flags] combo.</summary>
+    public string FlagsSummary
+    {
+        get => _flagsSummary;
+        internal set { if (_flagsSummary == (value ?? "")) return; _flagsSummary = value ?? ""; OnPropertyChanged(nameof(FlagsSummary)); }
+    }
+
     /// <summary>True when this slot expects a number (its editor is a <see cref="NumberEditor"/>).</summary>
     public bool IsNumeric => Editor is NumberEditor;
 
@@ -659,6 +822,32 @@ public sealed class ParameterEditor : INotifyPropertyChanged
         _errorMessage = "";
     }
 
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>
+/// One selectable entry in an enum editor: a defined value (plain enums) or a single flag ([Flags]
+/// enums), with its display name and - for flags - its checked state.
+/// </summary>
+public sealed class EnumOption : INotifyPropertyChanged
+{
+    private bool _isChecked;
+
+    /// <summary>The member name shown in the UI (e.g. <c>Hue</c>, or a single flag name for a [Flags] enum).</summary>
+    public string Display { get; set; } = string.Empty;
+
+    /// <summary>The boxed enum value this option represents.</summary>
+    public object? Value { get; set; }
+
+    /// <summary>For [Flags] editors, whether this flag is part of the current selection.</summary>
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set { if (_isChecked == value) return; _isChecked = value; OnPropertyChanged(); }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

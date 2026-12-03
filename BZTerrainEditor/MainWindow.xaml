@@ -25,6 +25,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -165,6 +166,123 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Enum editors (generic over the slot's enum type): a themed single-select combo for plain
+             enums and a checkbox-dropdown combo for [Flags] enums, matching the text-field chrome. -->
+        <Style x:Key="ParamComboBoxItem" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}" CornerRadius="3" Margin="3,1">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Gray2}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ParamComboBox" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Background" Value="#FF252526" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray4}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource ParamComboBoxItem}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="PART_Toggle"
+                                          Background="{TemplateBinding Background}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          ClickMode="Press">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter x:Name="ContentSite" Grid.Column="0" Margin="{TemplateBinding Padding}"
+                                                      HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                      ContentSource="SelectionBoxItem" />
+                                    <Path Grid.Column="1" Margin="6,0,8,0" Data="M 0 0 L 8 0 L 4 4 Z"
+                                          Fill="{TemplateBinding Foreground}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                </Grid>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
+                                <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="256"
+                                        Background="{DynamicResource MahApps.Brushes.ThemeBackground}"
+                                        BorderBrush="{DynamicResource MahApps.Brushes.Gray4}" BorderThickness="1"
+                                        SnapsToDevicePixels="True">
+                                    <ScrollViewer Margin="2" MaxHeight="248" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Button face of the [Flags] checkbox-dropdown (its popup is declared inline in the row). -->
+        <Style x:Key="ParamComboToggle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+            <Setter Property="Background" Value="#FF252526" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray4}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- A parameter slot row: name + type, description, then the editor (fills) + pin + optional Browse. -->
         <DataTemplate x:Key="ParamEditorRow">
             <StackPanel Margin="0,0,0,10">
@@ -179,7 +297,9 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <!-- Plain field (numbers, text, paths): a validated text box. -->
                     <TextBox Grid.Column="0" Style="{StaticResource ParamFieldTextBox}"
+                             Visibility="{Binding IsNotEnum, Converter={StaticResource BoolToVis}}"
                              Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Return"
@@ -187,6 +307,59 @@
                                         CommandParameter="{Binding}" />
                         </TextBox.InputBindings>
                     </TextBox>
+
+                    <!-- Plain enum: a single-select combo listing the type's defined values. -->
+                    <ComboBox Grid.Column="0" Style="{StaticResource ParamComboBox}"
+                              Visibility="{Binding IsSingleEnum, Converter={StaticResource BoolToVis}}"
+                              IsEnabled="{Binding IsEditorEnabled}"
+                              ItemsSource="{Binding EnumOptions}"
+                              DisplayMemberPath="Display"
+                              SelectedItem="{Binding SelectedEnumOption, Mode=TwoWay}"
+                              SelectionChanged="EnumCombo_SelectionChanged">
+                        <ComboBox.InputBindings>
+                            <KeyBinding Key="Return"
+                                        Command="{Binding DataContext.ApplyOneCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" />
+                        </ComboBox.InputBindings>
+                    </ComboBox>
+
+                    <!-- [Flags] enum: a combo whose dropdown is a list of checkboxes (multi-select). -->
+                    <Grid Grid.Column="0"
+                          Visibility="{Binding IsFlagsEnum, Converter={StaticResource BoolToVis}}"
+                          IsEnabled="{Binding IsEditorEnabled}">
+                        <ToggleButton x:Name="flagToggle" Style="{StaticResource ParamComboToggle}"
+                                      ClickMode="Press" Click="FlagToggle_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding FlagsSummary}" VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" />
+                                <Path Grid.Column="1" Margin="6,0,8,0" Data="M 0 0 L 8 0 L 4 4 Z"
+                                      Fill="{DynamicResource MahApps.Brushes.ThemeForeground}"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            </Grid>
+                        </ToggleButton>
+                        <Popup IsOpen="{Binding IsChecked, ElementName=flagToggle, Mode=TwoWay}" Placement="Bottom"
+                               AllowsTransparency="True" Focusable="False" StaysOpen="False" PopupAnimation="Slide">
+                            <Border MinWidth="180" MaxHeight="240" Padding="4"
+                                    Background="{DynamicResource MahApps.Brushes.ThemeBackground}"
+                                    BorderBrush="{DynamicResource MahApps.Brushes.Gray4}" BorderThickness="1"
+                                    SnapsToDevicePixels="True">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="232">
+                                    <ItemsControl ItemsSource="{Binding EnumOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Display}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                          Margin="6,4" Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <ToggleButton Grid.Column="1" Style="{StaticResource PinToggle}" Margin="6,0,0,0"
                                   IsChecked="{Binding IsPinned, Mode=OneWay}"
                                   Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
