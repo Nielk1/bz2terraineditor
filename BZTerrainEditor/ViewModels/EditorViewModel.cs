@@ -89,7 +89,7 @@ public class EditorViewModel : INotifyPropertyChanged
         "image" => "Image",
         "null" => "Null Handling",
         "convert" => "Converters",
-        "ter" => "Battlezone TER",
+        "ter" => "Battlezone Combat Commander",
         "other" => "Other",
         _ => char.ToUpperInvariant(prefix[0]) + prefix[1..],
     };

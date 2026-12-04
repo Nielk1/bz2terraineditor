@@ -17,6 +17,57 @@ public sealed record ColorMapRgb24
     }
 }
 
+/// <summary>Flattened 32-bit-float-per-channel RGB vertex map (row-major, 3 floats per pixel).</summary>
+public sealed record ColorMapRgbF32
+{
+    public int W { get; }
+    public int H { get; }
+    public float[] Rgb { get; }
+
+    public ColorMapRgbF32(int w, int h, float[] rgb)
+    {
+        W = w;
+        H = h;
+        Rgb = rgb ?? throw new ArgumentNullException(nameof(rgb));
+        if (Rgb.Length != (long)W * H * 3)
+            throw new ArgumentException($"Rgb length {Rgb.Length} does not match W*H*3 ({(long)W * H * 3}).", nameof(rgb));
+    }
+}
+
+/// <summary>Flattened 32-bit RGBA vertex map (row-major, 4 bytes per pixel).</summary>
+public sealed record ColorMapRgba32
+{
+    public int W { get; }
+    public int H { get; }
+    public byte[] Rgba { get; }
+
+    public ColorMapRgba32(int w, int h, byte[] rgba)
+    {
+        W = w;
+        H = h;
+        Rgba = rgba ?? throw new ArgumentNullException(nameof(rgba));
+        if (Rgba.Length != (long)W * H * 4)
+            throw new ArgumentException($"Rgba length {Rgba.Length} does not match W*H*4 ({(long)W * H * 4}).", nameof(rgba));
+    }
+}
+
+/// <summary>Flattened 32-bit-float-per-channel RGBA vertex map (row-major, 4 floats per pixel).</summary>
+public sealed record ColorMapRgbaF32
+{
+    public int W { get; }
+    public int H { get; }
+    public float[] Rgba { get; }
+
+    public ColorMapRgbaF32(int w, int h, float[] rgba)
+    {
+        W = w;
+        H = h;
+        Rgba = rgba ?? throw new ArgumentNullException(nameof(rgba));
+        if (Rgba.Length != (long)W * H * 4)
+            throw new ArgumentException($"Rgba length {Rgba.Length} does not match W*H*4 ({(long)W * H * 4}).", nameof(rgba));
+    }
+}
+
 /// <summary>Flattened 8-bit alpha map (row-major, 1 byte per pixel).</summary>
 public sealed record AlphaMap8
 {

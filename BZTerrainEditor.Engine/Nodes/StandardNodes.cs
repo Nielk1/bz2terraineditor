@@ -34,10 +34,13 @@ public static class StandardNodes
         registry.Register(new ValueNodeType<bool>("value.bool"));
         registry.Register(new ValueNodeType<PreviewColorMode>("value.previewcolormode"));
 
-        // Battlezone TER
+        // Battlezone Combat Commander (TER files and their stored-normal packing)
         registry.Register(new TerImportNodeType());
         registry.Register(new TerExportNodeType());
         registry.Register(new HeightConvertNodeType());
+        registry.Register(new NormalDecodeNodeType());
+        registry.Register(new NormalEncodeNodeType());
+        registry.Register(new NormalGenerateNodeType());
 
         // Null handling (Any-typed: the concrete type is determined at run time by what's connected)
         registry.Register(new IsNullNodeType("null.isnull"));
@@ -55,6 +58,22 @@ public static class StandardNodes
         // Image viewing / saving
         registry.Register(new ImagePreviewNodeType());
         registry.Register(new SaveImageNodeType());
+
+        // Color maps: split/compose the component channel maps
+        registry.Register(new Rgb24SplitNodeType());
+        registry.Register(new Rgb24ComposeNodeType());
+        registry.Register(new Rgba32SplitNodeType());
+        registry.Register(new Rgba32ComposeNodeType());
+        registry.Register(new RgbF32SplitNodeType());
+        registry.Register(new RgbF32ComposeNodeType());
+        registry.Register(new RgbaF32SplitNodeType());
+        registry.Register(new RgbaF32ComposeNodeType());
+
+        // Casts between every pair of scalar element types (scalars and arrays of any rank)
+        foreach (var from in ScalarElementTypes)
+            foreach (var to in ScalarElementTypes)
+                if (from != to)
+                    registry.Register(CastNodeTypes.For(from, to));
 
         return registry;
     }

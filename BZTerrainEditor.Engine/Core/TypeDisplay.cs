@@ -13,13 +13,14 @@ public static class TypeDisplay
         if (type.IsArray)
         {
             var element = Name(type.GetElementType()!);
-            return type.GetArrayRank() <= 1 ? $"{element}[]" : $"{element}[,]";
+            return $"{element}[{new string(',', type.GetArrayRank() - 1)}]";
         }
         return type.Name switch
         {
             "Object" => "Any",
             "Single" => "Float32",
             "Double" => "Float64",
+            "SByte" => "Int8",
             "Byte" => "UInt8",
             "Boolean" => "Bool",
             _ => type.Name,
