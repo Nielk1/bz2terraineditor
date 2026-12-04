@@ -16,7 +16,9 @@ public sealed class ImagePreviewNode : Node
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var image = ctx.GetInput<ImageMap8>("image");
+        // A null image passes through as null (the editor shows "no image yet"); only genuinely
+        // missing data in a branch should never abort the run.
+        var image = ctx.TryGetInput<ImageMap8>("image", out var map) ? map : null;
         return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
             new Dictionary<string, object?>(StringComparer.Ordinal) { ["image"] = image });
     }
@@ -51,7 +53,8 @@ public sealed class SaveImageNode : Node
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var image = ctx.GetInput<ImageMap8>("image");
+        if (!ctx.TryGetInput<ImageMap8>("image", out var image))
+            throw new NodeConfigurationException(this, "The 'image' input is null; there is nothing to save.");
         var path = ctx.GetInput<string>("path");
         if (string.IsNullOrWhiteSpace(path))
             throw new NodeConfigurationException(this, "The 'path' input is empty.");

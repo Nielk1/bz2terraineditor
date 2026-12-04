@@ -30,7 +30,7 @@ public sealed class EvaluationContext
     {
         var value = ResolveInput(portName);
         if (value is null)
-            throw new NodeConfigurationException(_node, $"Node '{_node.Id}' requested input '{portName}', but it has no value (not connected, pinned, or set).");
+            throw new NodeConfigurationException(_node, $"Node '{_node.Id}' requested input '{portName}', but it has no value (it is not connected, or the connected value is null).");
         return value;
     }
 

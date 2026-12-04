@@ -12,13 +12,16 @@ public sealed class ExtentsNode<I, O> : Node where O : IComparable
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var input = ctx.GetInput<I>("value");
         var outputs = new Dictionary<string, object?>(StringComparer.Ordinal);
 
-        if (input is not Array array || array.Length == 0)
+        // A null (or absent) input is "no data", not an error: emit null min/max so the null
+        // propagates downstream (e.g. a Coalesce node picks the branch that has data) instead of
+        // aborting the whole run. This is what makes "height16 or height32, whichever the TER file
+        // carries" pipelines work.
+        if (!ctx.TryGetInput<I>("value", out var input) || input is not Array array || array.Length == 0)
         {
-            outputs["min"] = default(O);
-            outputs["max"] = default(O);
+            outputs["min"] = null;
+            outputs["max"] = null;
             return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(outputs);
         }
 

@@ -23,12 +23,17 @@ public sealed class RasterizeNode<T> : Node where T : struct, INumber<T>
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var array = ctx.GetInput<T[,]>("value");
+        // A null value (e.g. the unused height branch of a TER Import) means "no data": emit a null
+        // image rather than aborting the run, so a Coalesce node can pick the branch that has data.
+        if (!ctx.TryGetInput<T[,]>("value", out var array) || array is null)
+            return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["image"] = null });
 
-        // min/max share the array's element type; a negative bound (or a non-increasing range) means "auto".
-        T min = ctx.GetInput<T>("min");
-        T max = ctx.GetInput<T>("max");
-        if (min < T.Zero || max < T.Zero || max <= min)
+        // min/max share the array's element type; a negative bound (or a non-increasing range) means
+        // "auto". They may be null when an upstream Extents node had no data — treat that as "auto" too.
+        var hasMin = ctx.TryGetInput<T>("min", out var min);
+        var hasMax = ctx.TryGetInput<T>("max", out var max);
+        if (!hasMin || !hasMax || min < T.Zero || max < T.Zero || max <= min)
             (min, max) = RangeOf(array);
 
         double minD = Convert.ToDouble(min);
