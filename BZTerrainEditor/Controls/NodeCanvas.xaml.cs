@@ -13,9 +13,8 @@ namespace BZTerrainEditor.Controls;
 
 /// <summary>
 /// A self-contained, dependency-free node editor surface: renders an <see cref="ObservableGraph"/>
-/// (nodes + typed connections) with pan, zoom, node dragging and drag-to-connect. This is the
-/// drop-in replacement for NodeNetwork's <c>NetworkView</c> and is driven entirely by the engine's
-/// observable model, so it can render any workflow.
+/// (nodes + typed connections) with pan, zoom, node dragging and drag-to-connect. It is driven
+/// entirely by the engine's observable model, so it can render any workflow.
 /// </summary>
 public partial class NodeCanvas : UserControl
 {
