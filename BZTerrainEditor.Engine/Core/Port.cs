@@ -14,6 +14,9 @@ public abstract class Port
     public Type DataType { get; }
     public Node Owner { get; }
 
+    /// <summary>True when this port carries Any type: it accepts/produces any type, determined at run time by the connection.</summary>
+    public bool IsAny { get; internal set; }
+
     /// <summary>"nodeId.portName" — the form used in workflow files and error messages.</summary>
     public string FullName => $"{Owner.Id}.{Name}";
 

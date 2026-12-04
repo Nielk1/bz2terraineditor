@@ -17,6 +17,7 @@ public static class TypeDisplay
         }
         return type.Name switch
         {
+            "Object" => "Any",
             "Single" => "Float32",
             "Double" => "Float64",
             "Byte" => "UInt8",

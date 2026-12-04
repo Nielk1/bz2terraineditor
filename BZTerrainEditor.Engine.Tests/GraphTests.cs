@@ -22,6 +22,50 @@ public class GraphTests
     }
 
     [Fact]
+    public void Connect_TypedOutput_AnyInput_Allowed()
+    {
+        var graph = new Graph();
+        var source = graph.AddNode(StandardNodes.Create()["value.int"].Create());
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+
+        var connection = graph.Connect(source.Output<int>("value"), coalesce.Input<object>("value"));
+
+        Assert.Single(graph.Connections);
+        Assert.True(coalesce.Inputs[0].IsAny);
+        Assert.Same(source.Output<int>("value"), connection.Target.Upstream);
+    }
+
+    [Fact]
+    public void Connect_AnyOutput_TypedInput_Allowed()
+    {
+        var graph = new Graph();
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+        var target = graph.AddNode(new TestFunctionNodeType("test.typedin",
+            new[] { new PortSpec("in", typeof(string)) },
+            new[] { new PortSpec("out", typeof(string)) },
+            (ctx, ct) => ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+                new Dictionary<string, object?> { ["out"] = ctx.GetInput<string>("in") })).Create());
+
+        var connection = graph.Connect(coalesce.Output<object>("value"), target.Input<string>("in"));
+
+        Assert.Single(graph.Connections);
+        Assert.True(coalesce.Outputs[0].IsAny);
+        Assert.Same(coalesce.Output<object>("value"), connection.Source);
+    }
+
+    [Fact]
+    public void Connect_AnyToAny_Allowed_AndValidates()
+    {
+        var graph = new Graph();
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+        var isNull = graph.AddNode(StandardNodes.Create()["null.isnull"].Create());
+
+        graph.Connect(coalesce.Output<object>("value"), isNull.Input<object>("value"));
+        graph.Validate(); // Any-typed connections must pass whole-graph validation
+        Assert.Single(graph.Connections);
+    }
+
+    [Fact]
     public void Connect_Cycle_Throws()
     {
         var graph = new Graph();

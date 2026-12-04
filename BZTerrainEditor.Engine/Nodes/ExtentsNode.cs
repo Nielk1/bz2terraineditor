@@ -1,5 +1,6 @@
 using BZTerrainEditor.Engine.Core;
 using BZTerrainEditor.Engine.Evaluation;
+using BZTerrainEditor.Engine.Types;
 
 namespace BZTerrainEditor.Engine.Nodes;
 
@@ -64,4 +65,23 @@ public sealed class ExtentsNodeType<I, O> : NodeType where O : IComparable
     };
 
     public override Node Create() => new ExtentsNode<I, O>(this);
+}
+
+/// <summary>Creates <see cref="ExtentsNodeType{I,O}"/> variants for element types at run time.</summary>
+public static class ExtentsNodeTypes
+{
+    /// <summary>Creates the Extents node type for a comparable element type, keeping the established id scheme ("extents." + short name).</summary>
+    public static NodeType For(Type element)
+    {
+        if (element is null) throw new ArgumentNullException(nameof(element));
+        if (element == typeof(Int8)) return new ExtentsNodeType<Int8[,], Int8>("extents.int8");
+        if (element == typeof(Int16)) return new ExtentsNodeType<Int16[,], Int16>("extents.int16");
+        if (element == typeof(Int32)) return new ExtentsNodeType<Int32[,], Int32>("extents.int32");
+        if (element == typeof(UInt8)) return new ExtentsNodeType<UInt8[,], UInt8>("extents.uint8");
+        if (element == typeof(UInt32)) return new ExtentsNodeType<UInt32[,], UInt32>("extents.uint32");
+        if (element == typeof(UInt4)) return new ExtentsNodeType<UInt4[,], UInt4>("extents.uint4");
+        if (element == typeof(float)) return new ExtentsNodeType<float[,], float>("extents.float32");
+        if (element == typeof(double)) return new ExtentsNodeType<double[,], double>("extents.float64");
+        throw new ArgumentException($"No Extents node for element type '{element.Name}'.", nameof(element));
+    }
 }

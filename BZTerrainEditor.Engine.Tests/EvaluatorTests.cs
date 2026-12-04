@@ -197,6 +197,91 @@ public class EvaluatorTests
     }
 
     [Fact]
+    public async Task Pull_Coalesce_FirstNonNullWins()
+    {
+        var graph = new Graph();
+        var first = graph.AddNode(StandardNodes.Create()["value.int"].Create());
+        first.SetValue("value", 7);
+        var fallback = graph.AddNode(StandardNodes.Create()["value.string"].Create());
+        fallback.SetValue("value", "unused");
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+        graph.Connect(first.Output<int>("value"), coalesce.Input<object>("value"));
+        graph.Connect(fallback.Output<string>("value"), coalesce.Input<object>("fallback"));
+
+        var result = await new GraphEvaluator(graph).PullAsync<object>(coalesce.Output<object>("value"));
+        Assert.Equal(7, result);
+    }
+
+    [Fact]
+    public async Task Pull_Coalesce_FirstNull_UsesFallback()
+    {
+        var graph = new Graph();
+        var fallback = graph.AddNode(StandardNodes.Create()["value.int"].Create());
+        fallback.SetValue("value", 42);
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+        graph.Connect(fallback.Output<int>("value"), coalesce.Input<object>("fallback"));
+
+        var result = await new GraphEvaluator(graph).PullAsync<object>(coalesce.Output<object>("value"));
+        Assert.Equal(42, result);
+    }
+
+    [Fact]
+    public async Task Pull_IsNull_DetectsNullAndNonNull()
+    {
+        var graph = new Graph();
+        var value = graph.AddNode(StandardNodes.Create()["value.int"].Create());
+        value.SetValue("value", 5);
+        var isNull = graph.AddNode(StandardNodes.Create()["null.isnull"].Create());
+        graph.Connect(value.Output<int>("value"), isNull.Input<object>("value"));
+
+        var evaluator = new GraphEvaluator(graph);
+        Assert.False(await evaluator.PullAsync<bool>(isNull.Output<bool>("isNull")));
+
+        graph.Disconnect(isNull.Input<object>("value")); // no value now -> null
+        Assert.True(await evaluator.PullAsync<bool>(isNull.Output<bool>("isNull")));
+    }
+
+    [Fact]
+    public async Task Pull_AnyPassThrough_RuntimeTypeFeedsTypedConsumer()
+    {
+        var graph = new Graph();
+        var source = graph.AddNode(StandardNodes.Create()["value.int"].Create());
+        source.SetValue("value", 9);
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+        var consumer = TypedIntConsumer(graph);
+        graph.Connect(source.Output<int>("value"), coalesce.Input<object>("value"));
+        graph.Connect(coalesce.Output<object>("value"), consumer.Input<int>("in"));
+
+        var result = await new GraphEvaluator(graph).PullAsync<int>(consumer.Output<int>("out"));
+        Assert.Equal(9, result);
+    }
+
+    [Fact]
+    public async Task Pull_AnyPassThrough_RuntimeTypeMismatch_ThrowsDescriptiveError()
+    {
+        var graph = new Graph();
+        var source = graph.AddNode(StandardNodes.Create()["value.string"].Create());
+        source.SetValue("value", "not a number");
+        var coalesce = graph.AddNode(StandardNodes.Create()["null.coalesce"].Create());
+        var consumer = TypedIntConsumer(graph);
+        graph.Connect(source.Output<string>("value"), coalesce.Input<object>("value"));
+        graph.Connect(coalesce.Output<object>("value"), consumer.Input<int>("in"));
+
+        var ex = await Record.ExceptionAsync(async () => await new GraphEvaluator(graph).PullNodeAsync(consumer));
+        var nce = Assert.IsAssignableFrom<NodeConfigurationException>(ex);
+        Assert.Contains("Int32", nce.Message);
+        Assert.Contains("String", nce.Message);
+    }
+
+    /// <summary>A test node consuming a typed Int32 input.</summary>
+    private static Node TypedIntConsumer(Graph graph)
+        => graph.AddNode(new TestFunctionNodeType("test.typed",
+            new[] { new PortSpec("in", typeof(int)) },
+            new[] { new PortSpec("out", typeof(int)) },
+            (ctx, ct) => ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+                new Dictionary<string, object?> { ["out"] = ctx.GetInput<int>("in") })).Create());
+
+    [Fact]
     public async Task Pull_MissingGlobal_Throws()
     {
         var graph = new Graph();

@@ -71,6 +71,11 @@ public class NodeConfigurationException : Exception
         Node = node;
     }
 
+    public NodeConfigurationException(Node? node, string message, Exception innerException) : base(message, innerException)
+    {
+        Node = node;
+    }
+
     public Node? Node { get; }
 }
 

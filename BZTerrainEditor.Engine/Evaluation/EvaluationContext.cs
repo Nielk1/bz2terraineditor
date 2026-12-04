@@ -34,13 +34,26 @@ public sealed class EvaluationContext
         return value;
     }
 
-    /// <summary>Like <see cref="GetInput(string)"/>, but typed.</summary>
+    /// <summary>
+    /// Like <see cref="GetInput(string)"/>, but typed: a runtime value of another type is converted when
+    /// possible (this is how an Any-typed input feeds a typed consumer); when it can't be, the failure
+    /// names both the expected and the actual type.
+    /// </summary>
     public T GetInput<T>(string portName)
     {
         object? value = GetInput(portName);
         if (value is T typed)
             return typed;
-        return (T)Convert.ChangeType(value!, typeof(T), System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            return (T)Convert.ChangeType(value!, typeof(T), System.Globalization.CultureInfo.InvariantCulture)!;
+        }
+        catch (Exception ex)
+        {
+            throw new NodeConfigurationException(_node,
+                $"'{_node.Id}.{portName}' expects {TypeDisplay.Name(typeof(T))}, but the connected value is {TypeDisplay.Name(value!.GetType())}.",
+                ex);
+        }
     }
 
     /// <summary>Resolves an input slot's value; returns false (and default) when there is none.</summary>

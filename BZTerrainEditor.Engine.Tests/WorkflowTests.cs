@@ -48,6 +48,30 @@ public class WorkflowTests
     }
 
     [Fact]
+    public void RoundTrip_AnyTypedConnections_Preserve()
+    {
+        var registry = StandardNodes.Create();
+        var graph = new Graph { Name = "any" };
+        var value = graph.AddNode(registry["value.int"].Create());
+        value.SetValue("value", 3);
+        var coalesce = graph.AddNode(registry["null.coalesce"].Create());
+        var isNull = graph.AddNode(registry["null.isnull"].Create());
+        graph.Connect(value.Output<int>("value"), coalesce.Input<object>("value"));
+        graph.Connect(coalesce.Output<object>("value"), isNull.Input<object>("value"));
+
+        var json = WorkflowSerializer.Serialize(graph);
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create());
+
+        Assert.Equal(3, restored.Nodes.Count);
+        Assert.Equal(2, restored.Connections.Count);
+        var rCoalesce = restored[coalesce.Id];
+        Assert.Equal("null.coalesce", rCoalesce.Type.Id);
+        Assert.True(rCoalesce.Inputs[0].IsAny);
+        Assert.True(rCoalesce.Outputs[0].IsAny);
+        Assert.True(restored[isNull.Id].Inputs[0].IsAny);
+    }
+
+    [Fact]
     public void RoundTrip_PreservesScalarParameters()
     {
         var registry = StandardNodes.Create();

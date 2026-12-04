@@ -6,6 +6,22 @@ namespace BZTerrainEditor.Engine.Nodes;
 /// <summary>The built-in node types available out of the box.</summary>
 public static class StandardNodes
 {
+    /// <summary>The scalar element types the engine carries as data (heights, texture indices, info words).</summary>
+    public static readonly IReadOnlyList<Type> ScalarElementTypes = new[]
+    {
+        typeof(Int8), typeof(Int16), typeof(Int32),
+        typeof(UInt8), typeof(UInt32), typeof(UInt4),
+        typeof(float), typeof(double),
+    };
+
+    /// <summary>The element types a channel preview can render (those that map sensibly onto 8-bit image pixels).</summary>
+    public static readonly IReadOnlyList<Type> PreviewElementTypes = new[]
+    {
+        typeof(Int16),
+        typeof(UInt8), typeof(UInt32), typeof(UInt4),
+        typeof(float), typeof(double),
+    };
+
     public static NodeRegistry Create()
     {
         var registry = new NodeRegistry();
@@ -23,23 +39,18 @@ public static class StandardNodes
         registry.Register(new TerExportNodeType());
         registry.Register(new HeightConvertNodeType());
 
-        // Extents (min/max) for comparable element types
-        registry.Register(new ExtentsNodeType<Int16[,], Int16>("extents.int16"));
-        registry.Register(new ExtentsNodeType<Int32[,], Int32>("extents.int32"));
-        registry.Register(new ExtentsNodeType<float[,], float>("extents.float32"));
-        registry.Register(new ExtentsNodeType<double[,], double>("extents.float64"));
-        registry.Register(new ExtentsNodeType<UInt4[,], UInt4>("extents.uint4"));
-        registry.Register(new ExtentsNodeType<UInt32[,], UInt32>("extents.uint32"));
-        registry.Register(new ExtentsNodeType<Int8[,], Int8>("extents.int8"));
-        registry.Register(new ExtentsNodeType<UInt8[,], UInt8>("extents.uint8"));
+        // Null handling (Any-typed: the concrete type is determined at run time by what's connected)
+        registry.Register(new IsNullNodeType("null.isnull"));
+        registry.Register(new CoalesceNodeType("null.coalesce"));
 
-        // Channel previews
-        registry.Register(new PreviewNodeType<Int16>("preview.int16"));
-        registry.Register(new PreviewNodeType<float>("preview.float32"));
-        registry.Register(new PreviewNodeType<double>("preview.float64"));
-        registry.Register(new PreviewNodeType<UInt4>("preview.uint4"));
-        registry.Register(new PreviewNodeType<UInt32>("preview.uint32"));
-        registry.Register(new PreviewNodeType<UInt8>("preview.uint8"));
+        // Extents (min/max) for each comparable scalar element type
+        foreach (var element in ScalarElementTypes)
+            if (typeof(IComparable).IsAssignableFrom(element))
+                registry.Register(ExtentsNodeTypes.For(element));
+
+        // Channel previews for each previewable element type
+        foreach (var element in PreviewElementTypes)
+            registry.Register(PreviewNodeTypes.For(element));
 
         return registry;
     }

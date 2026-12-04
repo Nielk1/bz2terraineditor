@@ -56,7 +56,7 @@ public sealed class Graph
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         if (target is null) throw new ArgumentNullException(nameof(target));
-        if (source.DataType != target.DataType)
+        if (!PortTypesCompatible(source, target))
             throw new TypeMismatchException(source, target);
 
         var from = source.Owner;
@@ -119,11 +119,19 @@ public sealed class Graph
         return false;
     }
 
+    /// <summary>
+    /// Whether a value produced by <paramref name="source"/> can feed <paramref name="target"/>:
+    /// identical types, or one side is Any (the concrete type is then checked when the value is
+    /// consumed, at evaluation time).
+    /// </summary>
+    internal static bool PortTypesCompatible(Port source, Port target)
+        => source.IsAny || target.IsAny || source.DataType == target.DataType;
+
     /// <summary>Validates the whole graph (connection types and acyclicity), throwing on the first problem.</summary>
     public void Validate()
     {
         foreach (var connection in Connections)
-            if (connection.Source.DataType != connection.Target.DataType)
+            if (!PortTypesCompatible(connection.Source, connection.Target))
                 throw new TypeMismatchException(connection.Source, connection.Target);
         foreach (var node in Nodes)
             if (CanReach(node, node))

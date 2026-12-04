@@ -8,6 +8,8 @@ namespace BZTerrainEditor.Engine.Core;
 /// </summary>
 public sealed class PortSpec
 {
+    private readonly bool _isAny;
+
     /// <summary>A wire-only slot: value comes from a connection (or a pin). No inline default, no editor.</summary>
     public PortSpec(string name, Type dataType, string? description = null)
     {
@@ -16,6 +18,14 @@ public sealed class PortSpec
         Description = description;
     }
 
+    /// <summary>
+    /// Creates an Any-typed wire-only slot: it accepts and produces any type, and the concrete type is
+    /// determined at run time by whatever is connected (e.g. a Coalesce node feeding a typed consumer).
+    /// Any slots are never settable inline: no default, no editor.
+    /// </summary>
+    public static PortSpec Any(string name, string? description = null)
+        => new PortSpec(name, typeof(object), any: true, description: description);
+
     /// <summary>A settable slot: has an inline <paramref name="defaultValue"/> and/or an <paramref name="editor"/>.</summary>
     public PortSpec(string name, Type dataType, object? defaultValue, IValueEditor? editor = null, string? description = null)
     {
@@ -23,6 +33,14 @@ public sealed class PortSpec
         DataType = dataType ?? throw new ArgumentNullException(nameof(dataType));
         DefaultValue = defaultValue;
         Editor = editor;
+        Description = description;
+    }
+
+    private PortSpec(string name, Type dataType, bool any, string? description)
+    {
+        Name = ValidateName(name);
+        DataType = dataType;
+        _isAny = any;
         Description = description;
     }
 
@@ -45,6 +63,9 @@ public sealed class PortSpec
 
     /// <summary>True when the slot can be set inline in the UI (it has an editor or a default).</summary>
     public bool IsSettable => Editor is not null || DefaultValue is not null;
+
+    /// <summary>True when this is an Any-typed slot: it carries any type, determined at run time by the connection.</summary>
+    public bool IsAny => _isAny;
 
     public override string ToString() => Name;
 }

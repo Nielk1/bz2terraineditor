@@ -129,3 +129,20 @@ public sealed class PreviewNodeType<T> : NodeType where T : struct, INumber<T>
 
     public override Node Create() => new PreviewNode<T>(this);
 }
+
+/// <summary>Creates <see cref="PreviewNodeType{T}"/> variants for element types at run time.</summary>
+public static class PreviewNodeTypes
+{
+    /// <summary>Creates the Preview node type for a previewable element type, keeping the established id scheme ("preview." + short name).</summary>
+    public static NodeType For(Type element)
+    {
+        if (element is null) throw new ArgumentNullException(nameof(element));
+        if (element == typeof(Int16)) return new PreviewNodeType<Int16>("preview.int16");
+        if (element == typeof(UInt8)) return new PreviewNodeType<UInt8>("preview.uint8");
+        if (element == typeof(UInt32)) return new PreviewNodeType<UInt32>("preview.uint32");
+        if (element == typeof(UInt4)) return new PreviewNodeType<UInt4>("preview.uint4");
+        if (element == typeof(float)) return new PreviewNodeType<float>("preview.float32");
+        if (element == typeof(double)) return new PreviewNodeType<double>("preview.float64");
+        throw new ArgumentException($"No Preview node for element type '{element.Name}'.", nameof(element));
+    }
+}

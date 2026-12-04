@@ -158,13 +158,13 @@ public static class WorkflowSerializer
         Node node;
         try { node = graph[nodeId]; }
         catch (NodeNotFoundException) { return false; }
-        Port found;
-        try { found = node.GetPort(portName); }
-        catch (PortNotFoundException) { return false; }
-        if (expectInput && found is not InputPort) return false;
-        if (!expectInput && found is not OutputPort) return false;
-        port = found;
-        return true;
+        // Resolve by direction rather than through GetPort (which prefers inputs): a node may have an
+        // input and an output sharing a name (e.g. a value node's "value" slot and its "value" output).
+        IEnumerable<Port> candidates = expectInput
+            ? node.Inputs.OfType<InputPort>()
+            : node.Outputs.OfType<OutputPort>();
+        port = candidates.FirstOrDefault(p => p.Name == portName);
+        return port is not null;
     }
 
     private static string ValueToText(object? value) => value switch
