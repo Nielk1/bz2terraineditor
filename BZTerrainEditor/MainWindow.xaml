@@ -438,17 +438,26 @@
                         <iconPacks:PackIconMaterial Kind="Puzzle" Width="26" Height="26" Margin="0,10" />
                     </TabItem.Header>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4">
-                        <ItemsControl ItemsSource="{Binding NodeTypes}">
+                        <ItemsControl ItemsSource="{Binding NodeGroups}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Margin="0,0,0,6" HorizontalAlignment="Stretch"
-                                            Command="{Binding DataContext.AddNodeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding}">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.7" />
-                                        </StackPanel>
-                                    </Button>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="13" Opacity="0.85" Margin="2,8,2,4"/>
+                                        <ItemsControl ItemsSource="{Binding NodeTypes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Margin="0,0,0,6" HorizontalAlignment="Stretch"
+                                                            Command="{Binding DataContext.AddNodeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding Type}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Display}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.7" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

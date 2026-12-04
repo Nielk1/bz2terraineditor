@@ -63,10 +63,35 @@ public class EditorViewModel : INotifyPropertyChanged
         BrowsePathCommand = new RelayCommand(p => BrowsePath(p as ParameterEditor), p => p is ParameterEditor);
         ApplyOneCommand = new RelayCommand(p => ApplyOne(p as ParameterEditor), p => p is ParameterEditor);
 
-        NodeTypes = _registry.All
-                         .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+        NodeGroups = _registry.All
+                         .GroupBy(t => IdPrefix(t.Id))
+                        .Select(g => new NodeGroup(GroupName(g.Key),
+                            g.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                             .Select(t => new NodeGroupEntry(t))
+                             .ToList()))
+                        .OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
                          .ToList();
     }
+
+    /// <summary>The node family of a node type: the id segment before the first dot ("extents.int16" -> "extents").</summary>
+    private static string IdPrefix(string id)
+    {
+        var dot = id.IndexOf('.');
+        return dot > 0 ? id[..dot] : "other";
+    }
+
+    /// <summary>The palette header shown for a node family.</summary>
+    private static string GroupName(string prefix) => prefix switch
+    {
+        "value" => "Values",
+        "extents" => "Extents",
+        "preview" => "Channel Previews",
+        "null" => "Null Handling",
+        "convert" => "Converters",
+        "ter" => "Battlezone TER",
+        "other" => "Other",
+        _ => char.ToUpperInvariant(prefix[0]) + prefix[1..],
+    };
 
     // ── Commands ───────────────────────────────────────────────────────────
     public ICommand NewCommand { get; }
@@ -86,7 +111,8 @@ public class EditorViewModel : INotifyPropertyChanged
     public ICommand ApplyOneCommand { get; }
 
     // ── Bindable state ─────────────────────────────────────────────────────
-    public IReadOnlyList<NodeType> NodeTypes { get; }
+    /// <summary>The node palette grouped by family (the "Nodes" tab): one header per node type family.</summary>
+    public IReadOnlyList<NodeGroup> NodeGroups { get; }
     public ObservableGraph Observable => _observable;
     public string Status { get => _status; private set { _status = value; OnPropertyChanged(); } }
     public string SelectionTitle { get => _selectionTitle; private set { _selectionTitle = value; OnPropertyChanged(); } }
@@ -926,4 +952,38 @@ public sealed class RelayCommand : ICommand
         add => CommandManager.RequerySuggested += value;
         remove => CommandManager.RequerySuggested -= value;
     }
+}
+
+/// <summary>A named family of node types shown as one cluster in the node palette (e.g. "Extents").</summary>
+public sealed class NodeGroup
+{
+    public NodeGroup(string name, IReadOnlyList<NodeGroupEntry> nodeTypes)
+    {
+        Name = name;
+        NodeTypes = nodeTypes ?? throw new ArgumentNullException(nameof(nodeTypes));
+    }
+
+    public string Name { get; }
+    public IReadOnlyList<NodeGroupEntry> NodeTypes { get; }
+}
+
+/// <summary>One node type within a palette family.</summary>
+public sealed class NodeGroupEntry
+{
+    public NodeGroupEntry(NodeType type)
+    {
+        Type = type ?? throw new ArgumentNullException(nameof(type));
+        // Under a family header, "Extents (Int16)" reads better as just "Int16".
+        var open = type.Name.IndexOf('(', StringComparison.Ordinal);
+        var close = open > 0 ? type.Name.IndexOf(')', open) : -1;
+        Display = (open > 0 && close > open) ? type.Name[(open + 1)..close] : type.Name;
+    }
+
+    /// <summary>The node type this entry adds to the graph when clicked.</summary>
+    public NodeType Type { get; }
+
+    /// <summary>The name shown under the family header (the variant qualifier when the node name has one).</summary>
+    public string Display { get; }
+
+    public string Description => Type.Description ?? string.Empty;
 }
