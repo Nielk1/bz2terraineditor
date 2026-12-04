@@ -14,8 +14,8 @@ public static class StandardNodes
         typeof(float), typeof(double),
     };
 
-    /// <summary>The element types a channel preview can render (those that map sensibly onto 8-bit image pixels).</summary>
-    public static readonly IReadOnlyList<Type> PreviewElementTypes = new[]
+    /// <summary>The element types a Rasterize node can render (those that map sensibly onto 8-bit image pixels).</summary>
+    public static readonly IReadOnlyList<Type> RasterElementTypes = new[]
     {
         typeof(Int16),
         typeof(UInt8), typeof(UInt32), typeof(UInt4),
@@ -48,9 +48,13 @@ public static class StandardNodes
             if (typeof(IComparable).IsAssignableFrom(element))
                 registry.Register(ExtentsNodeTypes.For(element));
 
-        // Channel previews for each previewable element type
-        foreach (var element in PreviewElementTypes)
-            registry.Register(PreviewNodeTypes.For(element));
+        // Channel rasterizers for each rasterizable element type
+        foreach (var element in RasterElementTypes)
+            registry.Register(RasterizeNodeTypes.For(element));
+
+        // Image viewing / saving
+        registry.Register(new ImagePreviewNodeType());
+        registry.Register(new SaveImageNodeType());
 
         return registry;
     }

@@ -26,8 +26,8 @@ public class TypeDisplayTests
         var registry = StandardNodes.Create();
         Assert.Equal("Extents (Int16)", registry["extents.int16"].Name);
         Assert.Equal("Extents (Float32)", registry["extents.float32"].Name);
-        Assert.Equal("Channel Preview (Int16)", registry["preview.int16"].Name);
-        Assert.Equal("Channel Preview (Float32)", registry["preview.float32"].Name);
+        Assert.Equal("Rasterize (Int16)", registry["rasterize.int16"].Name);
+        Assert.Equal("Rasterize (Float32)", registry["rasterize.float32"].Name);
         Assert.Equal("Value (Float32)", registry["value.float"].Name);
         Assert.Equal("Value (String)", registry["value.string"].Name);
     }
@@ -37,7 +37,7 @@ public class TypeDisplayTests
     {
         var registry = StandardNodes.Create();
         Assert.NotEqual(registry["extents.int16"].Name, registry["extents.float32"].Name);
-        Assert.NotEqual(registry["preview.uint4"].Name, registry["preview.uint32"].Name);
+        Assert.NotEqual(registry["rasterize.uint4"].Name, registry["rasterize.uint32"].Name);
         Assert.NotEqual(registry["value.float"].Name, registry["value.double"].Name);
     }
 }

@@ -8,6 +8,8 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using BZTerrainEditor.Engine.Core;
 using BZTerrainEditor.Engine.Presentation;
+using BZTerrainEditor.Engine.Types;
+using BZTerrainEditor.Util;
 
 namespace BZTerrainEditor.Controls;
 
@@ -31,6 +33,7 @@ public partial class NodeCanvas : UserControl
     private const double BodyInset = NodeSelBorder + NodeBodyBorder; // inset from a node's edge to its content
     private const double SplitGripWidth = 10; // width of the input/output divider handle
     private const double MinSplit = 0.15;     // a half's minimum share of the label space
+    private const double ImageThumbRow = 96;  // the image thumbnail strip in an Image Preview node
 
     private static readonly Brush NormalBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3E));
     private static readonly Brush SelectedBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0xA0, 0xFF));
@@ -62,6 +65,18 @@ public partial class NodeCanvas : UserControl
     private Ellipse? _connectPin;
     private ObservablePort? _connectSource;
     private Path? _connectPreview;
+
+    // Image Preview nodes: their live thumbnail <see cref="Image"/> controls, keyed by node view.
+    private readonly Dictionary<ObservableNode, Image> _previewThumbs = new();
+
+    /// <summary>
+    /// Resolves the current image (its "image" output) for an Image Preview node. Set by the host
+    /// (e.g. backed by a <c>GraphEvaluator</c> cache); null means "no images available yet".
+    /// </summary>
+    public Func<ObservableNode, object?>? PreviewImageResolver { get; set; }
+
+    /// <summary>Raised when the user clicks an Image Preview node's thumbnail, asking to open the full-size view.</summary>
+    public event EventHandler<ImagePreviewEventArgs>? PreviewRequested;
 
     public NodeCanvas()
     {
@@ -165,6 +180,7 @@ public partial class NodeCanvas : UserControl
         node.PropertyChanged -= OnNodePropertyChanged;
         nodesLayer.Children.Remove(border);
         _nodeVisuals.Remove(node);
+        _previewThumbs.Remove(node);
     }
 
     private void RemoveConnectionVisual(ObservableConnection connection)
@@ -178,7 +194,9 @@ public partial class NodeCanvas : UserControl
     private static Point Anchor(ObservablePort port)
     {
         var node = port.Node;
-        double y = node.Y + BodyInset + HeaderHeight + port.Index * RowHeight + RowHeight / 2.0;
+        // Image Preview nodes carry a thumbnail strip under the header; the pins sit below it.
+        double header = HeaderHeight + (IsImagePreview(node) ? ImageThumbRow : 0);
+        double y = node.Y + BodyInset + header + port.Index * RowHeight + RowHeight / 2.0;
         double x = port.IsInput
             ? node.X + BodyInset + PinColumnWidth / 2.0
             : node.X + node.Width - BodyInset - GripWidth - PinColumnWidth / 2.0;
@@ -219,6 +237,8 @@ public partial class NodeCanvas : UserControl
         int maxRows = Math.Max(node.Inputs.Count, node.Outputs.Count);
         int portRows = Math.Max(1, maxRows);
         bool hasSplit = node.Inputs.Count > 0 && node.Outputs.Count > 0;
+        bool showImage = IsImagePreview(node); // Image Preview nodes get a thumbnail strip under the header
+        int firstPortRow = 1 + (showImage ? 1 : 0);
 
         // Content: fixed pin columns hug the left/right edges while the star columns hold the labels
         // and absorb width changes. When a node has both inputs and outputs we insert a draggable
@@ -250,6 +270,8 @@ public partial class NodeCanvas : UserControl
             content.ColumnDefinitions[outputLabelCol].Width = new GridLength(1 - split, GridUnitType.Star);
         }
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
+        if (showImage)
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ImageThumbRow) });
         for (int i = 0; i < portRows; i++)
             content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
 
@@ -267,9 +289,18 @@ public partial class NodeCanvas : UserControl
         Grid.SetColumnSpan(header, content.ColumnDefinitions.Count);
         content.Children.Add(header);
 
+        if (showImage)
+        {
+            var thumb = BuildImageThumb(node);
+            Grid.SetRow(thumb, 1);
+            Grid.SetColumn(thumb, 0);
+            Grid.SetColumnSpan(thumb, content.ColumnDefinitions.Count);
+            content.Children.Add(thumb);
+        }
+
         foreach (var port in node.Inputs)
         {
-            int row = 1 + port.Index;
+            int row = firstPortRow + port.Index;
             var pin = BuildPinPanel(port, InputPinBrush);
             Grid.SetRow(pin, row);
             Grid.SetColumn(pin, 0);
@@ -283,7 +314,7 @@ public partial class NodeCanvas : UserControl
 
         foreach (var port in node.Outputs)
         {
-            int row = 1 + port.Index;
+            int row = firstPortRow + port.Index;
             var label = BuildPortLabel(port, HorizontalAlignment.Right, new Thickness(0, 0, 8, 0));
             Grid.SetRow(label, row);
             Grid.SetColumn(label, outputLabelCol);
@@ -309,7 +340,7 @@ public partial class NodeCanvas : UserControl
             };
             divider.DragDelta += (s, ev) => OnSplitDragDelta(node, content, ev);
             Grid.SetColumn(divider, 2);
-            Grid.SetRow(divider, 1);
+            Grid.SetRow(divider, firstPortRow);
             Grid.SetRowSpan(divider, portRows);
             content.Children.Add(divider);
         }
@@ -356,6 +387,62 @@ public partial class NodeCanvas : UserControl
             Child = body,
             Cursor = Cursors.Hand
         };
+    }
+
+    // ── Image preview (the "image.preview" node) ───────────────────────────
+
+    /// <summary>True when this node view is an Image Preview node (it carries the on-canvas thumbnail).</summary>
+    private static bool IsImagePreview(ObservableNode node) => node.Node.Type.Id == "image.preview";
+
+    /// <summary>The thumbnail strip of an Image Preview node: click it to open the full-size preview.</summary>
+    private Border BuildImageThumb(ObservableNode node)
+    {
+        var image = new Image
+        {
+            Stretch = Stretch.Uniform,
+            Margin = new Thickness(2),
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor); // inspect true pixels
+
+        var box = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x25, 0x25, 0x28)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x5E)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Margin = new Thickness(8, 4, 8, 4),
+            Height = ImageThumbRow - 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = "Click to open the full-size preview",
+            Child = image,
+        };
+        box.PreviewMouseLeftButtonDown += (s, e) =>
+        {
+            e.Handled = true; // a click on the strip is a button press, not a node drag/select
+            RequestImagePreview(node);
+        };
+        _previewThumbs[node] = image;
+        return box;
+    }
+
+    /// <summary>Re-reads each Image Preview node's current image into its thumbnail (call after a run).</summary>
+    public void RefreshImagePreviews()
+    {
+        foreach (var pair in _previewThumbs)
+            UpdateThumb(pair.Key, pair.Value);
+    }
+
+    private void UpdateThumb(ObservableNode node, Image image)
+    {
+        var map = PreviewImageResolver?.Invoke(node) as ImageMap8;
+        image.Source = map is null ? null : Imaging.ToBitmapSource(map);
+    }
+
+    private void RequestImagePreview(ObservableNode node)
+    {
+        var map = PreviewImageResolver?.Invoke(node) as ImageMap8;
+        PreviewRequested?.Invoke(this, new ImagePreviewEventArgs(node, map));
     }
 
     private Canvas BuildPinPanel(ObservablePort port, Brush brush)
@@ -731,6 +818,25 @@ public partial class NodeCanvas : UserControl
         _graph.SelectedConnection = connection;
         _graph.SelectedNode = null;
     }
+}
+
+/// <summary>
+/// An Image Preview node the user asked to open full-size, plus the node's current image
+/// (null when it has not been computed yet — the host then shows a "run first" state).
+/// </summary>
+public sealed class ImagePreviewEventArgs : EventArgs
+{
+    public ImagePreviewEventArgs(ObservableNode node, ImageMap8? image)
+    {
+        Node = node ?? throw new ArgumentNullException(nameof(node));
+        Image = image;
+    }
+
+    /// <summary>The Image Preview node that was clicked.</summary>
+    public ObservableNode Node { get; }
+
+    /// <summary>The node's current image, if it has one.</summary>
+    public ImageMap8? Image { get; }
 }
 
 

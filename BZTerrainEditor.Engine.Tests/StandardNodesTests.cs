@@ -7,7 +7,7 @@ namespace BZTerrainEditor.Engine.Tests;
 public class StandardNodesTests
 {
     [Fact]
-    public void Palette_KeepsPerTypeExtentsAndPreviewVariants()
+    public void Palette_KeepsPerTypeExtentsAndRasterizeVariants()
     {
         var registry = StandardNodes.Create();
         var expected = new[]
@@ -16,7 +16,8 @@ public class StandardNodesTests
             "ter.import", "ter.export", "convert.height",
             "null.isnull", "null.coalesce",
             "extents.int8", "extents.int16", "extents.int32", "extents.uint8", "extents.uint32", "extents.uint4", "extents.float32", "extents.float64",
-            "preview.int16", "preview.uint8", "preview.uint32", "preview.uint4", "preview.float32", "preview.float64",
+            "rasterize.int16", "rasterize.uint8", "rasterize.uint32", "rasterize.uint4", "rasterize.float32", "rasterize.float64",
+            "image.preview", "image.save",
         };
         Assert.Equal(expected.OrderBy(x => x), registry.All.Select(t => t.Id).OrderBy(x => x));
     }

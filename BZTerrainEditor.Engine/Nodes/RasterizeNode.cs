@@ -5,7 +5,7 @@ using BZTerrainEditor.Engine.Types;
 
 namespace BZTerrainEditor.Engine.Nodes;
 
-/// <summary>Color ramp used by the channel preview node.</summary>
+/// <summary>Color ramp used by the rasterize node.</summary>
 public enum PreviewColorMode
 {
     /// <summary>Black -> white.</summary>
@@ -15,10 +15,10 @@ public enum PreviewColorMode
     Hue,
 }
 
-/// <summary>Renders one channel of a numeric 2D array as an 8-bit image map (for previews and export).</summary>
-public sealed class PreviewNode<T> : Node where T : struct, INumber<T>
+/// <summary>Renders one channel of a numeric 2D array as an 8-bit image (an <see cref="ImageMap8"/>).</summary>
+public sealed class RasterizeNode<T> : Node where T : struct, INumber<T>
 {
-    internal PreviewNode(NodeType type) : base(type) { }
+    internal RasterizeNode(NodeType type) : base(type) { }
 
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
@@ -106,43 +106,43 @@ public sealed class PreviewNode<T> : Node where T : struct, INumber<T>
     }
 }
 
-/// <summary>The type of a <see cref="PreviewNode{T}"/> for numeric element type <typeparamref name="T"/>.</summary>
-public sealed class PreviewNodeType<T> : NodeType where T : struct, INumber<T>
+/// <summary>The type of a <see cref="RasterizeNode{T}"/> for numeric element type <typeparamref name="T"/>.</summary>
+public sealed class RasterizeNodeType<T> : NodeType where T : struct, INumber<T>
 {
-    public PreviewNodeType(string id) : base(id) { }
+    public RasterizeNodeType(string id) : base(id) { }
 
-    public override string Name => $"Channel Preview ({TypeDisplay.Name(typeof(T))})";
-    public override string? Description => "Renders a 2D numeric array as an 8-bit image map.";
+    public override string Name => $"Rasterize ({TypeDisplay.Name(typeof(T))})";
+    public override string? Description => "Renders a 2D numeric array as an 8-bit image (ImageMap8) for previewing or saving.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
         new PortSpec("value", typeof(T[,]), "A 2D numeric array to render."),
         new PortSpec("min", typeof(T), T.Zero, new NumberEditor(), "Display minimum (negative, or a max <= min, = auto)."),
         new PortSpec("max", typeof(T), T.Zero, new NumberEditor(), "Display maximum (negative, or a max <= min, = auto)."),
-        new PortSpec("colorMode", typeof(PreviewColorMode), PreviewColorMode.Greyscale, new EnumEditor(), "Color ramp used for the preview."),
+        new PortSpec("colorMode", typeof(PreviewColorMode), PreviewColorMode.Greyscale, new EnumEditor(), "Color ramp used for the render."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs { get; } = new[]
     {
-        new PortSpec("image", typeof(ImageMap8)),
+        new PortSpec("image", typeof(ImageMap8), "The rendered 8-bit image."),
     };
 
-    public override Node Create() => new PreviewNode<T>(this);
+    public override Node Create() => new RasterizeNode<T>(this);
 }
 
-/// <summary>Creates <see cref="PreviewNodeType{T}"/> variants for element types at run time.</summary>
-public static class PreviewNodeTypes
+/// <summary>Creates <see cref="RasterizeNodeType{T}"/> variants for element types at run time.</summary>
+public static class RasterizeNodeTypes
 {
-    /// <summary>Creates the Preview node type for a previewable element type, keeping the established id scheme ("preview." + short name).</summary>
+    /// <summary>Creates the Rasterize node type for a rasterizable element type, keeping the established id scheme ("rasterize." + short name).</summary>
     public static NodeType For(Type element)
     {
         if (element is null) throw new ArgumentNullException(nameof(element));
-        if (element == typeof(Int16)) return new PreviewNodeType<Int16>("preview.int16");
-        if (element == typeof(UInt8)) return new PreviewNodeType<UInt8>("preview.uint8");
-        if (element == typeof(UInt32)) return new PreviewNodeType<UInt32>("preview.uint32");
-        if (element == typeof(UInt4)) return new PreviewNodeType<UInt4>("preview.uint4");
-        if (element == typeof(float)) return new PreviewNodeType<float>("preview.float32");
-        if (element == typeof(double)) return new PreviewNodeType<double>("preview.float64");
-        throw new ArgumentException($"No Preview node for element type '{element.Name}'.", nameof(element));
+        if (element == typeof(Int16)) return new RasterizeNodeType<Int16>("rasterize.int16");
+        if (element == typeof(UInt8)) return new RasterizeNodeType<UInt8>("rasterize.uint8");
+        if (element == typeof(UInt32)) return new RasterizeNodeType<UInt32>("rasterize.uint32");
+        if (element == typeof(UInt4)) return new RasterizeNodeType<UInt4>("rasterize.uint4");
+        if (element == typeof(float)) return new RasterizeNodeType<float>("rasterize.float32");
+        if (element == typeof(double)) return new RasterizeNodeType<double>("rasterize.float64");
+        throw new ArgumentException($"No Rasterize node for element type '{element.Name}'.", nameof(element));
     }
 }

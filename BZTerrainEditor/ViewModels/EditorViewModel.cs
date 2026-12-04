@@ -85,7 +85,8 @@ public class EditorViewModel : INotifyPropertyChanged
     {
         "value" => "Values",
         "extents" => "Extents",
-        "preview" => "Channel Previews",
+        "rasterize" => "Rasterize",
+        "image" => "Image",
         "null" => "Null Handling",
         "convert" => "Converters",
         "ter" => "Battlezone TER",
@@ -109,6 +110,14 @@ public class EditorViewModel : INotifyPropertyChanged
     public ICommand TogglePinCommand { get; }
     public ICommand BrowsePathCommand { get; }
     public ICommand ApplyOneCommand { get; }
+
+    // ── Live image previews ────────────────────────────────────────────────
+    /// <summary>Raised after a run has finished (whether fully or partially), on the UI thread. Lets live views (image thumbnails, an open preview window) refresh.</summary>
+    public event EventHandler? RunCompleted;
+
+    /// <summary>The last computed value of an output port on a node (null when the node has not been computed yet).</summary>
+    public object? GetNodeOutput(BZTerrainEditor.Engine.Presentation.ObservableNode node, string outputName)
+        => _evaluator.TryGetOutput(node.Node, outputName);
 
     // ── Bindable state ─────────────────────────────────────────────────────
     /// <summary>The node palette grouped by family (the "Nodes" tab): one header per node type family.</summary>
@@ -379,6 +388,7 @@ public class EditorViewModel : INotifyPropertyChanged
             Status = $"Ran {ok}/{nodes.Count} node(s) in {sw.ElapsedMilliseconds} ms.";
         else
             Status = $"Ran {ok}/{nodes.Count} node(s); first problem: {firstProblem}";
+        RunCompleted?.Invoke(this, EventArgs.Empty);
     }
 
     // ── Selection ──────────────────────────────────────────────────────────

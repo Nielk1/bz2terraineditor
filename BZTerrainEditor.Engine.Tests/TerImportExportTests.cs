@@ -256,14 +256,14 @@ public class TerImportExportTests : IDisposable
     }
 
     [Fact]
-    public async Task Preview_ProducesImage()
+    public async Task Rasterize_ProducesImage()
     {
         var file = FindTestFile("TERR 3", "river.ter");
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["ter.import"].Create());
         import.SetValue("path", file);
-        var preview = graph.AddNode(registry["preview.int16"].Create());
+        var preview = graph.AddNode(registry["rasterize.int16"].Create());
         graph.Connect(import.Output<Int16[,]>("height16"), preview.Input<Int16[,]>("value"));
 
         var evaluator = new GraphEvaluator(graph);
@@ -278,17 +278,17 @@ public class TerImportExportTests : IDisposable
     }
 
     [Fact]
-    public void Preview_MinMaxMatchElementType()
+    public void Rasterize_MinMaxMatchElementType()
     {
         var registry = StandardNodes.Create();
         var cases = new (string Id, Type Element)[]
         {
-            ("preview.int16", typeof(short)),
-            ("preview.float32", typeof(float)),
-            ("preview.float64", typeof(double)),
-            ("preview.uint4", typeof(UInt4)),
-            ("preview.uint32", typeof(uint)),
-            ("preview.uint8", typeof(byte)),
+            ("rasterize.int16", typeof(short)),
+            ("rasterize.float32", typeof(float)),
+            ("rasterize.float64", typeof(double)),
+            ("rasterize.uint4", typeof(UInt4)),
+            ("rasterize.uint32", typeof(uint)),
+            ("rasterize.uint8", typeof(byte)),
         };
         foreach (var (id, element) in cases)
         {
@@ -299,7 +299,7 @@ public class TerImportExportTests : IDisposable
     }
 
     [Fact]
-    public async Task Preview_UInt4_ExplicitRangeDrivesOutput()
+    public async Task Rasterize_UInt4_ExplicitRangeDrivesOutput()
     {
         // A 2x2 channel: [[0, 15], [5, 10]]
         var data = new UInt4[2, 2] { { new UInt4(0), new UInt4(15) }, { new UInt4(5), new UInt4(10) } };
@@ -312,7 +312,7 @@ public class TerImportExportTests : IDisposable
         // Auto range (default 0/0 -> data range [0,15]).
         var autoGraph = new Graph();
         var autoSource = autoGraph.AddNode(sourceType.Create());
-        var autoPreview = autoGraph.AddNode(registry["preview.uint4"].Create());
+        var autoPreview = autoGraph.AddNode(registry["rasterize.uint4"].Create());
         autoGraph.Connect(autoSource.Output<UInt4[,]>("value"), autoPreview.Input<UInt4[,]>("value"));
         var autoImage = await new GraphEvaluator(autoGraph).PullAsync<ImageMap8>(autoPreview.Output<ImageMap8>("image"));
         Assert.Equal("gray8", autoImage.Format);
@@ -323,7 +323,7 @@ public class TerImportExportTests : IDisposable
         // Explicit UInt4 range [5,10]: below min -> black, at max -> white.
         var explicitGraph = new Graph();
         var explicitSource = explicitGraph.AddNode(sourceType.Create());
-        var explicitPreview = explicitGraph.AddNode(registry["preview.uint4"].Create());
+        var explicitPreview = explicitGraph.AddNode(registry["rasterize.uint4"].Create());
         explicitPreview.SetValue("min", new UInt4(5));
         explicitPreview.SetValue("max", new UInt4(10));
         explicitGraph.Connect(explicitSource.Output<UInt4[,]>("value"), explicitPreview.Input<UInt4[,]>("value"));

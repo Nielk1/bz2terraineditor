@@ -54,6 +54,17 @@ public sealed class GraphEvaluator
     internal object? GetCachedValue(Node node, string portName)
         => _cache.TryGetValue(node, out var entry) ? entry.Get(portName) : null;
 
+    /// <summary>
+    /// Reads a node's last computed output without triggering any work (null when the node has not
+    /// been computed yet, or the output is empty). Lets a UI show live values without forcing a run.
+    /// </summary>
+    public object? TryGetOutput(Node node, string outputName)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        if (outputName is null) throw new ArgumentNullException(nameof(outputName));
+        return _cache.TryGetValue(node, out var entry) ? entry.Get(outputName) : null;
+    }
+
     private async Task EnsureNodeAsync(Node node, EvaluationSession session)
     {
         if (session.Running.TryGetValue(node, out var existing))
