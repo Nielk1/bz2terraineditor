@@ -26,7 +26,7 @@ public partial class NodeCanvasTestWindow : Window
 
     private void BuildSampleGraph()
     {
-        var import = _graph.AddNode(_registry["ter.import"].Create());
+        var import = _graph.AddNode(_registry["battlezone.ter.import"].Create());
         import.Position = new System.Drawing.PointF(40, 60);
 
         var extents = _graph.AddNode(_registry["extents.float32"].Create());
@@ -40,7 +40,7 @@ public partial class NodeCanvasTestWindow : Window
         _graph.Connect(import.Output<float[,]>("height32"), extents.Input<float[,]>("value"));
     }
 
-    private void OnAddImport(object sender, RoutedEventArgs e) => Spawn("ter.import");
+    private void OnAddImport(object sender, RoutedEventArgs e) => Spawn("battlezone.ter.import");
     private void OnAddValue(object sender, RoutedEventArgs e) => Spawn("value.float");
     private void OnAddExtents(object sender, RoutedEventArgs e) => Spawn("extents.float32");
 
@@ -57,7 +57,7 @@ public partial class NodeCanvasTestWindow : Window
         var path = pathBox.Text;
         foreach (var node in _graph.Nodes)
         {
-            if (node.Type.Id == "ter.import")
+            if (node.Type.Id == "battlezone.ter.import")
                 node.SetValue("path", path);
         }
     }

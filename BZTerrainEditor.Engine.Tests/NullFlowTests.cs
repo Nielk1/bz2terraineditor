@@ -94,7 +94,7 @@ public class NullFlowTests
     {
         var registry = StandardNodes.Create();
         var graph = new Graph();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
 
         // Int16 branch.

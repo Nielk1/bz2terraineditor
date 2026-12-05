@@ -31,7 +31,7 @@ public class TerImportExportTests : IDisposable
     private static (Graph graph, Node import) MakeImportGraph(string path)
     {
         var graph = new Graph();
-        var import = graph.AddNode(StandardNodes.Create()["ter.import"].Create());
+        var import = graph.AddNode(StandardNodes.Create()["battlezone.ter.import"].Create());
         import.SetValue("path", path);
         return (graph, import);
     }
@@ -113,7 +113,7 @@ public class TerImportExportTests : IDisposable
         var file = FindTestFile("TERR 3", "river.ter");
         var graph = new Graph();
         var registry = StandardNodes.Create();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
         var extents = graph.AddNode(registry["extents.int16"].Create());
         graph.Connect(import.Output<Int16[,]>("height16"), extents.Input<Int16[,]>("value"));
@@ -136,9 +136,9 @@ public class TerImportExportTests : IDisposable
 
         var graph = new Graph();
         var registry = StandardNodes.Create();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
-        var export = graph.AddNode(registry["ter.export"].Create());
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
         export.SetValue("path", outPath);
         export.SetValue("version", 3);
 
@@ -179,26 +179,83 @@ public class TerImportExportTests : IDisposable
 
         var graph = new Graph();
         var registry = StandardNodes.Create();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
-        var convert = graph.AddNode(registry["convert.height"].Create());
-        var export = graph.AddNode(registry["ter.export"].Create());
+        var upsample = graph.AddNode(registry["battlezone.upsample"].Create());
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
         export.SetValue("path", outPath);
         export.SetValue("version", 6);
 
-        graph.Connect(import.Output<Int16[,]>("height16"), convert.Input<Int16[,]>("height16"));
-        graph.Connect(convert.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
+        graph.Connect(import.Output<Int16[,]>("height16"), upsample.Input<Int16[,]>("height16"));
+        graph.Connect(upsample.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
 
         var evaluator = new GraphEvaluator(graph);
         await evaluator.PullAsync<string>(export.Output<string>("file"));
 
         var reference = (BZ2TerFile)TerFileBase.Read(file);
         var converted = (BZCCTerFile)TerFileBase.Read(outPath);
-        Assert.Equal(reference.HeightMap.GetLength(0), converted.HeightMap.GetLength(0));
-        Assert.Equal(reference.HeightMap.GetLength(1), converted.HeightMap.GetLength(1));
-        for (int y = 0; y < reference.HeightMap.GetLength(0); y++)
-            for (int x = 0; x < reference.HeightMap.GetLength(1); x++)
-                Assert.Equal((float)reference.HeightMap[y, x], converted.HeightMap[y, x]);
+        int upscale = 16 / reference.CLUSTER_SIZE; // BZCC clusters are 16 wide
+        Assert.Equal(reference.HeightMap.GetLength(0) * upscale, converted.HeightMap.GetLength(0));
+        Assert.Equal(reference.HeightMap.GetLength(1) * upscale, converted.HeightMap.GetLength(1));
+        // The BZCC grid reproduces the game's kernel math cluster-for-cluster.
+        AssertClusterMatches(converted.HeightMap, reference.HeightMap, tx: 0, ty: 0, srcCluster: reference.CLUSTER_SIZE);
+        AssertClusterMatches(converted.HeightMap, reference.HeightMap, tx: 1, ty: 1, srcCluster: reference.CLUSTER_SIZE);
+    }
+
+    [Fact]
+    public async Task Upsample_TesselateMode_ChangesResult()
+    {
+        var file = FindTestFile("TERR 3", "river.ter");
+        var registry = StandardNodes.Create();
+
+        async Task<float[,]> Run(TerrainMath.UpsampleMode mode)
+        {
+            var graph = new Graph();
+            var import = graph.AddNode(registry["battlezone.ter.import"].Create());
+            import.SetValue("path", file);
+            var upsample = graph.AddNode(registry["battlezone.upsample"].Create());
+            upsample.SetValue("mode", mode);
+            graph.Connect(import.Output<Int16[,]>("height16"), upsample.Input<Int16[,]>("height16"));
+            return (float[,])await new GraphEvaluator(graph).PullAsync<float[,]>(upsample.Output<float[,]>("height32"))!;
+        }
+
+        var smooth = await Run(TerrainMath.UpsampleMode.Smooth);
+        var tesselate = await Run(TerrainMath.UpsampleMode.Tesselate);
+        Assert.Equal(smooth.GetLength(0), tesselate.GetLength(0));
+        Assert.Equal(smooth.GetLength(1), tesselate.GetLength(1));
+
+        bool differs = false;
+        for (int y = 0; y < smooth.GetLength(0) && !differs; y++)
+            for (int x = 0; x < smooth.GetLength(1); x++)
+                if (smooth[y, x] != tesselate[y, x]) { differs = true; break; }
+        Assert.True(differs, "the Tesselate and Smooth kernels should produce different heights");
+    }
+
+    [Fact]
+    public async Task Upsample_InvalidSrcClusterSize_Throws()
+    {
+        var file = FindTestFile("TERR 3", "river.ter");
+        var graph = new Graph();
+        var registry = StandardNodes.Create();
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
+        import.SetValue("path", file);
+        var upsample = graph.AddNode(registry["battlezone.upsample"].Create());
+        upsample.SetValue("srcClusterSize", 6);
+        graph.Connect(import.Output<Int16[,]>("height16"), upsample.Input<Int16[,]>("height16"));
+
+        var ex = await Record.ExceptionAsync(async () => await
+            new GraphEvaluator(graph).PullAsync<float[,]>(upsample.Output<float[,]>("height32")));
+        Assert.IsType<NodeConfigurationException>(ex);
+    }
+
+    [Fact]
+    public async Task Upsample_NoSourceHeight_Throws()
+    {
+        var graph = new Graph();
+        var upsample = graph.AddNode(StandardNodes.Create()["battlezone.upsample"].Create());
+        var ex = await Record.ExceptionAsync(async () => await
+            new GraphEvaluator(graph).PullAsync<float[,]>(upsample.Output<float[,]>("height32")));
+        Assert.IsType<NodeConfigurationException>(ex);
     }
 
     [Fact]
@@ -209,15 +266,17 @@ public class TerImportExportTests : IDisposable
 
         var graph = new Graph();
         var registry = StandardNodes.Create();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
-        var convert = graph.AddNode(registry["convert.height"].Create());
-        var export = graph.AddNode(registry["ter.export"].Create());
+        var cast = graph.AddNode(registry["cast.float32.int16"].Create());
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
         export.SetValue("path", outPath);
         export.SetValue("version", 3);
 
-        graph.Connect(import.Output<float[,]>("height32"), convert.Input<float[,]>("height32"));
-        graph.Connect(convert.Output<Int16[,]>("height16"), export.Input<Int16[,]>("height16"));
+        var castIn = cast.Ports.OfType<InputPort>().Single(p => p.Name == "value");
+        var castOut = cast.Ports.OfType<OutputPort>().Single(p => p.Name == "value");
+        graph.Connect(import.Output<float[,]>("height32"), castIn);
+        graph.Connect(castOut, export.Input<Int16[,]>("height16"));
 
         var evaluator = new GraphEvaluator(graph);
         await evaluator.PullAsync<string>(export.Output<string>("file"));
@@ -232,22 +291,25 @@ public class TerImportExportTests : IDisposable
     [Fact]
     public async Task Export_MismatchedInfoGrid_Throws()
     {
-        // A BZ2 info grid (4-vertex clusters) cannot be written to a BZCC file (16-vertex clusters).
+        // An info grid from a different-resolution map cannot be written to the upsampled file.
         var file = FindTestFile("TERR 3", "river.ter");
+        var other = FindTestFile("TERR 3", "st_dunes.ter");
         var outPath = Path.Combine(_tempDir, "out-bad.ter");
 
         var graph = new Graph();
         var registry = StandardNodes.Create();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
-        var convert = graph.AddNode(registry["convert.height"].Create());
-        var export = graph.AddNode(registry["ter.export"].Create());
+        var otherImport = graph.AddNode(registry["battlezone.ter.import"].Create());
+        otherImport.SetValue("path", other);
+        var upsample = graph.AddNode(registry["battlezone.upsample"].Create());
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
         export.SetValue("path", outPath);
         export.SetValue("version", 6);
 
-        graph.Connect(import.Output<Int16[,]>("height16"), convert.Input<Int16[,]>("height16"));
-        graph.Connect(convert.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
-        graph.Connect(import.Output<UInt32[,]>("info"), export.Input<UInt32[,]>("info"));
+        graph.Connect(import.Output<Int16[,]>("height16"), upsample.Input<Int16[,]>("height16"));
+        graph.Connect(upsample.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
+        graph.Connect(otherImport.Output<UInt32[,]>("info"), export.Input<UInt32[,]>("info"));
 
         var ex = await Record.ExceptionAsync(async () => await
             new GraphEvaluator(graph).PullAsync<string>(export.Output<string>("file")));
@@ -261,7 +323,7 @@ public class TerImportExportTests : IDisposable
         var file = FindTestFile("TERR 3", "river.ter");
         var graph = new Graph();
         var registry = StandardNodes.Create();
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
         var preview = graph.AddNode(registry["rasterize.int16"].Create());
         graph.Connect(import.Output<Int16[,]>("height16"), preview.Input<Int16[,]>("value"));
@@ -334,6 +396,32 @@ public class TerImportExportTests : IDisposable
 
         // The value-5 pixel differs between auto and explicit, proving the typed min/max drive output.
         Assert.NotEqual(autoImage.Pixels[2], explicitImage.Pixels[2]);
+    }
+
+    /// <summary>Checks one 16x16 cluster of an upsampled BZCC grid against the game's own kernel math.</summary>
+    private static void AssertClusterMatches(float[,] upsampled, Int16[,] reference, int tx, int ty, int srcCluster)
+    {
+        int rows = reference.GetLength(0), cols = reference.GetLength(1);
+        int numCols = 3 * srcCluster;
+        var region = new float[numCols * numCols];
+        for (int cz = 0; cz < 3; cz++)
+            for (int cx = 0; cx < 3; cx++)
+            {
+                int sy = (ty + cz - 1) * srcCluster;
+                int sx = (tx + cx - 1) * srcCluster;
+                for (int gy = 0; gy < srcCluster; gy++)
+                    for (int gx = 0; gx < srcCluster; gx++)
+                    {
+                        int iy = Math.Clamp(sy + gy, 0, rows - 1);
+                        int ix = Math.Clamp(sx + gx, 0, cols - 1);
+                        region[(cz * srcCluster + gy) * numCols + (cx * srcCluster + gx)] = reference[iy, ix];
+                    }
+            }
+        var expected = new float[16 * 16];
+        TerrainMath.UpsampleCluster(region, srcCluster, 16, TerrainMath.UpsampleMode.Smooth, expected);
+        for (int z = 0; z < 16; z++)
+            for (int x = 0; x < 16; x++)
+                Assert.Equal(expected[z * 16 + x], upsampled[ty * 16 + z, tx * 16 + x], precision: 3);
     }
 
     private static void AssertGridsEqual<T>(T[,] a, T[,] b)

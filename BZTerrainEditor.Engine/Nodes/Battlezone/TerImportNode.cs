@@ -3,7 +3,7 @@ using BZTerrainEditor.Engine.Core;
 using BZTerrainEditor.Engine.Evaluation;
 using BZTerrainEditor.Engine.Types;
 
-namespace BZTerrainEditor.Engine.Nodes;
+namespace BZTerrainEditor.Engine.Nodes.Battlezone;
 
 /// <summary>
 /// Reads a Battlezone TER file (BZ2 v0-3 or BZCC v4-6) and exposes its data as typed outputs.
@@ -113,13 +113,11 @@ public sealed class TerImportNode : Node
     }
 }
 
-/// <summary>The "ter.import" node type.</summary>
+/// <summary>The "battlezone.ter.import" node type.</summary>
 [NodeExport]
 public sealed class TerImportNodeType : NodeType
 {
-    public TerImportNodeType() : base("ter.import") { }
-
-    public override string Group => "Battlezone Combat Commander";
+    public TerImportNodeType() : base("battlezone.ter.import") { }
 
     public override string Name => "BZ2/BZCC TER Import";
     public override string? Description => "Reads a BZ2 (v0-3) or BZCC (v4-6) .TER file from disk.";

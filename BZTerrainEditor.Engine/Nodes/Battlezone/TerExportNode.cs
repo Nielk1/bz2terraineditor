@@ -3,7 +3,7 @@ using BZTerrainEditor.Engine.Core;
 using BZTerrainEditor.Engine.Evaluation;
 using BZTerrainEditor.Engine.Types;
 
-namespace BZTerrainEditor.Engine.Nodes;
+namespace BZTerrainEditor.Engine.Nodes.Battlezone;
 
 /// <summary>Writes a Battlezone TER file (BZ2 v0-3 or BZCC v4-6) from graph data.</summary>
 public sealed class TerExportNode : Node
@@ -136,13 +136,11 @@ public sealed class TerExportNode : Node
     }
 }
 
-/// <summary>The "ter.export" node type.</summary>
+/// <summary>The "battlezone.ter.export" node type.</summary>
 [NodeExport]
 public sealed class TerExportNodeType : NodeType
 {
-    public TerExportNodeType() : base("ter.export") { }
-
-    public override string Group => "Battlezone Combat Commander";
+    public TerExportNodeType() : base("battlezone.ter.export") { }
 
     public override string Name => "BZ2/BZCC TER Export";
     public override string? Description => "Writes a BZ2 (v0-3) or BZCC (v4-6) .TER file.";

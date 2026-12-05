@@ -78,7 +78,7 @@ public class NormalMapTests
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var source = graph.AddNode(SingleMapSource("test.storednormals", "stored", new byte[2, 2] { { 0, 1 }, { 32, 33 } }));
-        var decode = graph.AddNode(registry["ter.normal.decode"].Create());
+        var decode = graph.AddNode(registry["battlezone.ter.normal.decode"].Create());
         graph.Connect(source.Output<byte[,]>("stored"), decode.Input<byte[,]>("stored"));
 
         var evaluator = new GraphEvaluator(graph);
@@ -114,7 +114,7 @@ public class NormalMapTests
             new[] { new PortSpec("normal", typeof(ColorMapRgbF32)) },
             (ctx, ct) => ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
                 new Dictionary<string, object?>(StringComparer.Ordinal) { ["normal"] = map })).Create());
-        var encode = graph.AddNode(registry["ter.normal.encode"].Create());
+        var encode = graph.AddNode(registry["battlezone.ter.normal.encode"].Create());
         graph.Connect(source.Output<ColorMapRgbF32>("normal"), encode.Input<ColorMapRgbF32>("normal"));
 
         var stored = await new GraphEvaluator(graph).PullAsync<byte[,]>(encode.Output<byte[,]>("stored"));
@@ -133,7 +133,7 @@ public class NormalMapTests
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var source = graph.AddNode(SingleMapSource("test.flatheights", "height", flat));
-        var gen = graph.AddNode(registry["ter.normal.generate"].Create());
+        var gen = graph.AddNode(registry["battlezone.ter.normal.generate"].Create());
         graph.Connect(source.Output<float[,]>("height"), gen.Input<float[,]>("height"));
 
         var evaluator = new GraphEvaluator(graph);
@@ -160,7 +160,7 @@ public class NormalMapTests
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var source = graph.AddNode(SingleMapSource("test.slope", "height", height));
-        var gen = graph.AddNode(registry["ter.normal.generate"].Create());
+        var gen = graph.AddNode(registry["battlezone.ter.normal.generate"].Create());
         graph.Connect(source.Output<float[,]>("height"), gen.Input<float[,]>("height"));
 
         var normal = await new GraphEvaluator(graph).PullAsync<ColorMapRgbF32>(gen.Output<ColorMapRgbF32>("normal"));
@@ -181,7 +181,7 @@ public class NormalMapTests
         var graph = new Graph();
         var registry = StandardNodes.Create();
         var source = graph.AddNode(nullSource.Create());
-        var decode = graph.AddNode(registry["ter.normal.decode"].Create());
+        var decode = graph.AddNode(registry["battlezone.ter.normal.decode"].Create());
         graph.Connect(source.Output<byte[,]>("stored"), decode.Input<byte[,]>("stored"));
 
         var evaluator = new GraphEvaluator(graph);
@@ -193,10 +193,10 @@ public class NormalMapTests
     public void BZCC_NamesAndRegistration()
     {
         var registry = StandardNodes.Create();
-        Assert.Equal("Battlezone TER Import", registry["ter.import"].Name);
-        Assert.Equal("Battlezone TER Export", registry["ter.export"].Name);
-        Assert.Equal("BZ2/BZCC Normal Decode", registry["ter.normal.decode"].Name);
-        Assert.Equal("BZ2/BZCC Normal Encode", registry["ter.normal.encode"].Name);
-        Assert.Equal("BZ2/BZCC Normal Generate", registry["ter.normal.generate"].Name);
+        Assert.Equal("BZ2/BZCC TER Import", registry["battlezone.ter.import"].Name);
+        Assert.Equal("BZ2/BZCC TER Export", registry["battlezone.ter.export"].Name);
+        Assert.Equal("BZ2/BZCC Normal Decode", registry["battlezone.ter.normal.decode"].Name);
+        Assert.Equal("BZ2/BZCC Normal Encode", registry["battlezone.ter.normal.encode"].Name);
+        Assert.Equal("BZ2/BZCC Normal Generate", registry["battlezone.ter.normal.generate"].Name);
     }
 }

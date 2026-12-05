@@ -11,7 +11,7 @@ public abstract class NodeType
         Id = string.IsNullOrWhiteSpace(id) ? throw new ArgumentException("Node type id must not be empty.", nameof(id)) : id;
     }
 
-    /// <summary>Stable identifier used in workflow files and the registry (e.g. "ter.import").</summary>
+    /// <summary>Stable identifier used in workflow files and the registry (e.g. "battlezone.ter.import").</summary>
     public string Id { get; }
 
     /// <summary>Display name shown in the editor.</summary>

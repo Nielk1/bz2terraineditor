@@ -15,11 +15,11 @@ public class NodeDiscoveryTests
                                 .ToList();
         Assert.Equal(new[]
         {
-            "CoalesceNodeType", "HeightConvertNodeType", "ImagePreviewNodeType", "IsNullNodeType",
+            "CoalesceNodeType", "ImagePreviewNodeType", "IsNullNodeType",
             "NormalDecodeNodeType", "NormalEncodeNodeType", "NormalGenerateNodeType",
             "Rgb24ComposeNodeType", "Rgb24SplitNodeType", "RgbF32ComposeNodeType", "RgbF32SplitNodeType",
             "Rgba32ComposeNodeType", "Rgba32SplitNodeType", "RgbaF32ComposeNodeType", "RgbaF32SplitNodeType",
-            "SaveImageNodeType", "TerExportNodeType", "TerImportNodeType",
+            "SaveImageNodeType", "TerExportNodeType", "TerImportNodeType", "UpsampleNodeType",
         }, names);
     }
 
@@ -47,9 +47,9 @@ public class NodeDiscoveryTests
         Assert.Equal("Values", registry["value.int"].Group);
         Assert.Equal("Null Handling", registry["null.isnull"].Group);
         Assert.Equal("Null Handling", registry["null.coalesce"].Group);
-        Assert.Equal("Converters", registry["convert.height"].Group);
-        Assert.Equal("Battlezone Combat Commander", registry["ter.import"].Group);
-        Assert.Equal("Battlezone Combat Commander", registry["ter.normal.decode"].Group);
+        Assert.Equal("Battlezone", registry["battlezone.ter.import"].Group);
+        Assert.Equal("Battlezone", registry["battlezone.upsample"].Group);
+        Assert.Equal("Battlezone", registry["battlezone.ter.normal.decode"].Group);
         Assert.Equal("Extents", registry["extents.int16"].Group);
         Assert.Equal("Rasterize", registry["rasterize.int16"].Group);
         Assert.Equal("Image", registry["image.preview"].Group);

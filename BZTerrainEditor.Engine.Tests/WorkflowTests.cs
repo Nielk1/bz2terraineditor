@@ -16,7 +16,7 @@ public class WorkflowTests
         graph.Globals.Add(new GlobalVariable { Name = "input1", DataType = typeof(string) });
         graph.Globals.Add(new GlobalVariable { Name = "scale", DataType = typeof(double), Value = 2.5 });
 
-        var import = graph.AddNode(registry["ter.import"].Create());
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", new GlobalReference("input1"));
         import.Position = new PointF(10, 20);
 
@@ -35,7 +35,7 @@ public class WorkflowTests
 
         Assert.Equal(2, restored.Nodes.Count);
         var rImport = restored[import.Id];
-        Assert.Equal("ter.import", rImport.Type.Id);
+        Assert.Equal("battlezone.ter.import", rImport.Type.Id);
         Assert.IsType<GlobalReference>(rImport.GetRawValue("path"));
         Assert.Equal(10, rImport.Position.X);
         Assert.Equal(20, rImport.Position.Y);
@@ -76,7 +76,7 @@ public class WorkflowTests
     {
         var registry = StandardNodes.Create();
         var graph = new Graph();
-        var export = graph.AddNode(registry["ter.export"].Create());
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
         export.SetValue("path", "out.ter");
         export.SetValue("version", 6);
 

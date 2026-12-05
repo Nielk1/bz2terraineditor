@@ -3,7 +3,7 @@ using BZTerrainEditor.Engine.Evaluation;
 using BZTerrainEditor.Engine.Types;
 using Bz2TerFile;
 
-namespace BZTerrainEditor.Engine.Nodes;
+namespace BZTerrainEditor.Engine.Nodes.Battlezone;
 
 /// <summary>Shared output plumbing for the normal nodes: one Float32 RGB map (R=X, G=Y, B=Z) or null.</summary>
 internal static class NormalOutputs
@@ -50,13 +50,11 @@ public sealed class NormalDecodeNode : Node
     }
 }
 
-/// <summary>The "ter.normal.decode" node type: stored byte normals -> a Float32 RGB normal map.</summary>
+/// <summary>The "battlezone.ter.normal.decode" node type: stored byte normals -> a Float32 RGB normal map.</summary>
 [NodeExport]
 public sealed class NormalDecodeNodeType : NodeType
 {
-    public NormalDecodeNodeType() : base("ter.normal.decode") { }
-
-    public override string Group => "Battlezone Combat Commander";
+    public NormalDecodeNodeType() : base("battlezone.ter.normal.decode") { }
 
     public override string Name => "BZ2/BZCC Normal Decode";
     public override string? Description =>
@@ -104,13 +102,11 @@ public sealed class NormalEncodeNode : Node
     }
 }
 
-/// <summary>The "ter.normal.encode" node type: a Float32 RGB normal map -> stored byte normals.</summary>
+/// <summary>The "battlezone.ter.normal.encode" node type: a Float32 RGB normal map -> stored byte normals.</summary>
 [NodeExport]
 public sealed class NormalEncodeNodeType : NodeType
 {
-    public NormalEncodeNodeType() : base("ter.normal.encode") { }
-
-    public override string Group => "Battlezone Combat Commander";
+    public NormalEncodeNodeType() : base("battlezone.ter.normal.encode") { }
 
     public override string Name => "BZ2/BZCC Normal Encode";
     public override string? Description =>
@@ -166,13 +162,11 @@ public sealed class NormalGenerateNode : Node
     }
 }
 
-/// <summary>The "ter.normal.generate" node type: float height map -> a Float32 RGB normal map.</summary>
+/// <summary>The "battlezone.ter.normal.generate" node type: float height map -> a Float32 RGB normal map.</summary>
 [NodeExport]
 public sealed class NormalGenerateNodeType : NodeType
 {
-    public NormalGenerateNodeType() : base("ter.normal.generate") { }
-
-    public override string Group => "Battlezone Combat Commander";
+    public NormalGenerateNodeType() : base("battlezone.ter.normal.generate") { }
 
     public override string Name => "BZ2/BZCC Normal Generate";
     public override string? Description =>
@@ -180,7 +174,7 @@ public sealed class NormalGenerateNodeType : NodeType
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
-        new PortSpec("height", typeof(float[,]), "The vertex height map (e.g. a TER Import 'height32' output, or a Height Convert output)."),
+        new PortSpec("height", typeof(float[,]), "The vertex height map (e.g. a TER Import 'height32' output, or a BZCC Upsample output)."),
         new PortSpec("gridsPerMeter", typeof(float), 0.5f, new NumberEditor(), "Grid units per meter (0.5 for the 16-wide grid the game uses)."),
     };
 
