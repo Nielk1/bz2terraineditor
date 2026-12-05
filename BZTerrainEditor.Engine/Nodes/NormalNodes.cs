@@ -58,7 +58,7 @@ public sealed class NormalDecodeNodeType : NodeType
 
     public override string Group => "Battlezone Combat Commander";
 
-    public override string Name => "Battlezone Combat Commander Normal Decode";
+    public override string Name => "BZ2/BZCC Normal Decode";
     public override string? Description =>
         "Decodes stored byte normals (one byte per vertex, an index into the 256-entry pitch/yaw table) into a Float32 RGB normal map (R=X, G=Y, B=Z; Y up).";
 
@@ -112,7 +112,7 @@ public sealed class NormalEncodeNodeType : NodeType
 
     public override string Group => "Battlezone Combat Commander";
 
-    public override string Name => "Battlezone Combat Commander Normal Encode";
+    public override string Name => "BZ2/BZCC Normal Encode";
     public override string? Description =>
         "Encodes a Float32 RGB normal map (R=X, G=Y, B=Z; Y up) into stored byte normals (the closest entry of the 256-entry pitch/yaw table).";
 
@@ -174,7 +174,7 @@ public sealed class NormalGenerateNodeType : NodeType
 
     public override string Group => "Battlezone Combat Commander";
 
-    public override string Name => "Battlezone Combat Commander Normal Generate";
+    public override string Name => "BZ2/BZCC Normal Generate";
     public override string? Description =>
         "Computes vertex normals from a float height map using the game's six-neighbor triangle-normal average, as a Float32 RGB map (R=X, G=Y, B=Z).";
 

@@ -144,7 +144,7 @@ public sealed class TerExportNodeType : NodeType
 
     public override string Group => "Battlezone Combat Commander";
 
-    public override string Name => "Battlezone TER Export";
+    public override string Name => "BZ2/BZCC TER Export";
     public override string? Description => "Writes a BZ2 (v0-3) or BZCC (v4-6) .TER file.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]

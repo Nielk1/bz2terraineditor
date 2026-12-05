@@ -508,7 +508,7 @@ namespace BZ2TerrainEditor
 
         #endregion
 
-        #region Conversion (ported from the game's BZ2->BZCC load path)
+        #region Conversion (ported from BZCC's BZ2->BZCC load path)
 
         /// <summary>
         /// Converts this BZ2 (version &lt; 4) terrain to a BZCC (version 4) terrain using the
@@ -517,8 +517,9 @@ namespace BZ2TerrainEditor
         /// scaled by 4x (the cluster count is unchanged).
         ///
         /// Height, color, and the three alpha layers are upsampled. Cell types and normals
-        /// are left to be regenerated from the upsampled heights (the game recomputes them;
-        /// the Editor already regenerates normals itself).
+        /// are left to be regenerated from the upsampled heights (BZCC recomputes them on
+        /// load; BZ2 is suspected to use the stored values - the Editor regenerates
+        /// normals itself either way).
         /// </summary>
         public static Terrain UpsampleToBZCC(Terrain src, uint targetVersion = 6, Bz2TerFile.TerrainMath.UpsampleMode mode = Bz2TerFile.TerrainMath.UpsampleMode.Smooth)
         {

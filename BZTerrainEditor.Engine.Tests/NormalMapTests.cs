@@ -195,8 +195,8 @@ public class NormalMapTests
         var registry = StandardNodes.Create();
         Assert.Equal("Battlezone TER Import", registry["ter.import"].Name);
         Assert.Equal("Battlezone TER Export", registry["ter.export"].Name);
-        Assert.Equal("Battlezone Combat Commander Normal Decode", registry["ter.normal.decode"].Name);
-        Assert.Equal("Battlezone Combat Commander Normal Encode", registry["ter.normal.encode"].Name);
-        Assert.Equal("Battlezone Combat Commander Normal Generate", registry["ter.normal.generate"].Name);
+        Assert.Equal("BZ2/BZCC Normal Decode", registry["ter.normal.decode"].Name);
+        Assert.Equal("BZ2/BZCC Normal Encode", registry["ter.normal.encode"].Name);
+        Assert.Equal("BZ2/BZCC Normal Generate", registry["ter.normal.generate"].Name);
     }
 }

@@ -121,7 +121,7 @@ public sealed class TerImportNodeType : NodeType
 
     public override string Group => "Battlezone Combat Commander";
 
-    public override string Name => "Battlezone TER Import";
+    public override string Name => "BZ2/BZCC TER Import";
     public override string? Description => "Reads a BZ2 (v0-3) or BZCC (v4-6) .TER file from disk.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
