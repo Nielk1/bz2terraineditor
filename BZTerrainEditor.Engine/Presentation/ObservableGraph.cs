@@ -61,8 +61,6 @@ public sealed class ObservableNode : INotifyPropertyChanged
 {
     private double _x;
     private double _y;
-    private double _width = 200;
-    private double _splitRatio = 0.5;
     private bool _isSelected;
     private string? _title;
 
@@ -72,6 +70,11 @@ public sealed class ObservableNode : INotifyPropertyChanged
         _x = node.Position.X;
         _y = node.Position.Y;
         _title = node.Type.Name;
+        node.StatusChanged += (s, e) =>
+        {
+            OnPropertyChanged(nameof(Status));
+            OnPropertyChanged(nameof(StatusMessage));
+        };
 
         foreach (var port in node.Inputs)
             Inputs.Add(new ObservablePort(port, this, Inputs.Count));
@@ -145,36 +148,44 @@ public sealed class ObservableNode : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Editor node width in graph space (default 200). A node can be widened beyond its
-    /// default but not made narrower than it, so the default size acts as the minimum.
+    /// Editor node width in graph space (default 200), kept in sync with <see cref="Node.Width"/> and
+    /// persisted in workflow files. A node can be widened beyond its default but not made narrower
+    /// than it, so the default size acts as the minimum (enforced by the canvas grip).
     /// </summary>
     public double Width
     {
-        get => _width;
+        get => Node.Width;
         set
         {
-            if (Math.Abs(_width - value) <= double.Epsilon) return;
-            _width = value;
+            if (Math.Abs(Node.Width - value) <= double.Epsilon) return;
+            Node.Width = (float)value;
             OnPropertyChanged(nameof(Width));
         }
     }
 
     /// <summary>
-    /// The share (0..1) of the node's label space given to the input (left) side; the output (right)
-    /// side receives the remainder. 0.5 is an even split. Adjusting it rebalances the two halves
-    /// without changing the node's total width.
+    /// The share (0..1) of the node's label space given to the input (left) side — the position of the
+    /// centre split bar; the output (right) side receives the remainder. 0.5 is an even split.
+    /// Adjusting it rebalances the two halves without changing the node's total width.
+    /// Kept in sync with <see cref="Node.SplitRatio"/> and persisted in workflow files.
     /// </summary>
     public double SplitRatio
     {
-        get => _splitRatio;
+        get => Node.SplitRatio;
         set
         {
             double clamped = Math.Clamp(value, 0.0, 1.0);
-            if (Math.Abs(_splitRatio - clamped) <= double.Epsilon) return;
-            _splitRatio = clamped;
+            if (Math.Abs(Node.SplitRatio - clamped) <= double.Epsilon) return;
+            Node.SplitRatio = (float)clamped;
             OnPropertyChanged(nameof(SplitRatio));
         }
     }
+
+    /// <summary>The node's most recent run outcome (display only; <see cref="NodeStatus.None"/> until it has run).</summary>
+    public NodeStatus Status => Node.Status;
+
+    /// <summary>Detail for the run outcome (e.g. the error text on a failure); null when there is none.</summary>
+    public string? StatusMessage => Node.StatusMessage;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged(string propertyName) =>

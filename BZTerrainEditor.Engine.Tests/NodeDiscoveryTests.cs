@@ -19,7 +19,7 @@ public class NodeDiscoveryTests
             "NormalDecodeNodeType", "NormalEncodeNodeType", "NormalGenerateNodeType",
             "Rgb24ComposeNodeType", "Rgb24SplitNodeType", "RgbF32ComposeNodeType", "RgbF32SplitNodeType",
             "Rgba32ComposeNodeType", "Rgba32SplitNodeType", "RgbaF32ComposeNodeType", "RgbaF32SplitNodeType",
-            "SaveImageNodeType", "TerExportNodeType", "TerImportNodeType", "UpsampleNodeType",
+            "SaveImageNodeType", "TerExportNodeType", "TerImportNodeType", "TextNodeType", "UpsampleNodeType",
         }, names);
     }
 
@@ -36,8 +36,8 @@ public class NodeDiscoveryTests
     public void StandardNodes_ContainsDiscoveredTypesPlusFamilies()
     {
         var registry = StandardNodes.Create();
-        // 18 discovered + 6 values + 8 extents + 6 rasterize + 56 casts.
-        Assert.Equal(18 + 6 + 8 + 6 + 56, registry.Count);
+        // 19 discovered + 6 values + 8 extents + 6 rasterize + 56 casts.
+        Assert.Equal(19 + 6 + 8 + 6 + 56, registry.Count);
     }
 
     [Fact]

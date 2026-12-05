@@ -344,6 +344,10 @@ public class EditorViewModel : INotifyPropertyChanged
             return;
         }
 
+        // A fresh run starts from a clean slate: the last run's colours must not outlive their results.
+        foreach (var node in nodes)
+            node.ClearState();
+
         // Pull every node (its upstream cone is computed once and cached). A node that cannot
         // run right now (e.g. a required input is not yet connected) is reported, not fatal, so a
         // partially-wired workflow still evaluates the parts that are ready.

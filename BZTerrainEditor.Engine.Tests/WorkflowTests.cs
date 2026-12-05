@@ -141,4 +141,61 @@ public class WorkflowTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void RoundTrip_PreservesNodeWidthAndCentreSplitBar()
+    {
+        var registry = StandardNodes.Create();
+        var graph = new Graph();
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
+        import.SetValue("path", "in.ter");
+        import.Width = 320f;
+        import.SplitRatio = 0.3f;
+
+        var json = WorkflowSerializer.Serialize(graph);
+        Assert.Contains("\"Width\"", json);
+        Assert.Contains("\"SplitRatio\"", json);
+
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create());
+        Assert.Equal(320f, restored[import.Id].Width);
+        Assert.Equal(0.3f, restored[import.Id].SplitRatio, precision: 4);
+    }
+
+    [Fact]
+    public void RoundTrip_DefaultLayout_StaysAtDefaults()
+    {
+        var registry = StandardNodes.Create();
+        var graph = new Graph();
+        var node = graph.AddNode(registry["value.int"].Create());
+
+        var restored = WorkflowSerializer.Deserialize(WorkflowSerializer.Serialize(graph), StandardNodes.Create());
+        Assert.Equal(200f, restored[node.Id].Width);
+        Assert.Equal(0.5f, restored[node.Id].SplitRatio, precision: 4);
+    }
+
+    [Fact]
+    public void RoundTrip_PreservesTextNodeText()
+    {
+        var registry = StandardNodes.Create();
+        var graph = new Graph();
+        var note = graph.AddNode(registry["text.note"].Create());
+        ((TextNode)note).Text = "line one\nline two";
+
+        var json = WorkflowSerializer.Serialize(graph);
+        Assert.Contains("line two", json);
+
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create());
+        var rNote = Assert.IsType<TextNode>(restored[note.Id]);
+        Assert.Equal("line one\nline two", rNote.Text);
+    }
+
+    [Fact]
+    public void Deserialize_LegacyFileWithoutWidthOrSplit_UsesDefaults()
+    {
+        const string json = """{ "Format": "bzter.workflow/1", "Nodes": [ { "Id": "n1", "Type": "value.int", "X": 10, "Y": 20 } ] }""";
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create());
+        var node = restored["n1"];
+        Assert.Equal(200f, node.Width);
+        Assert.Equal(0.5f, node.SplitRatio, precision: 4);
+    }
 }

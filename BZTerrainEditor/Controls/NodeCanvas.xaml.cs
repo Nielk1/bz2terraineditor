@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using BZTerrainEditor.Engine.Core;
+using BZTerrainEditor.Engine.Nodes;
 using BZTerrainEditor.Engine.Presentation;
 using BZTerrainEditor.Engine.Types;
 using BZTerrainEditor.Util;
@@ -34,6 +35,7 @@ public partial class NodeCanvas : UserControl
     private const double SplitGripWidth = 10; // width of the input/output divider handle
     private const double MinSplit = 0.15;     // a half's minimum share of the label space
     private const double ImageThumbRow = 96;  // the image thumbnail strip in an Image Preview node
+    private const double TextStripRow = 96;   // the editable comment strip in a Text node
 
     private static readonly Brush NormalBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3E));
     private static readonly Brush SelectedBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0xA0, 0xFF));
@@ -44,6 +46,16 @@ public partial class NodeCanvas : UserControl
     private static readonly Brush ConnectionBrush = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x92));
     private static readonly Brush ConnectPreviewBrush = new SolidColorBrush(Color.FromRgb(0x40, 0xC0, 0x40));
     private static readonly Brush DottedDividerBrush = new SolidColorBrush(Color.FromRgb(0x86, 0x86, 0x96));
+
+    // Last-run status colours: a *tame* tint of the node body plus a small header dot. The node's
+    // selection ring is a separate element (the outer shell's border), so the two never conflict.
+    private static readonly Brush SuccessBackground = new SolidColorBrush(Color.FromRgb(0x30, 0x42, 0x30));
+    private static readonly Brush NulledBackground = new SolidColorBrush(Color.FromRgb(0x2E, 0x3A, 0x52));
+    private static readonly Brush FailedBackground = new SolidColorBrush(Color.FromRgb(0x52, 0x31, 0x31));
+    private static readonly Brush SuccessDot = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
+    private static readonly Brush NulledDot = new SolidColorBrush(Color.FromRgb(0x4A, 0x90, 0xD9));
+    private static readonly Brush FailedDot = new SolidColorBrush(Color.FromRgb(0xE0, 0x52, 0x52));
+    private static readonly Brush StatusDotIdle = new SolidColorBrush(Color.FromRgb(0x5A, 0x5A, 0x63));
 
     private ObservableGraph? _graph;
     private readonly Dictionary<ObservableNode, Border> _nodeVisuals = new();
@@ -68,6 +80,9 @@ public partial class NodeCanvas : UserControl
 
     // Image Preview nodes: their live thumbnail <see cref="Image"/> controls, keyed by node view.
     private readonly Dictionary<ObservableNode, Image> _previewThumbs = new();
+
+    // Each node's status chrome (the tintable body + its header status dot), updated on run-status changes.
+    private readonly Dictionary<ObservableNode, (Border Body, Ellipse Dot)> _statusChrome = new();
 
     /// <summary>
     /// Resolves the current image (its "image" output) for an Image Preview node. Set by the host
@@ -181,6 +196,7 @@ public partial class NodeCanvas : UserControl
         nodesLayer.Children.Remove(border);
         _nodeVisuals.Remove(node);
         _previewThumbs.Remove(node);
+        _statusChrome.Remove(node);
     }
 
     private void RemoveConnectionVisual(ObservableConnection connection)
@@ -229,16 +245,19 @@ public partial class NodeCanvas : UserControl
         node.PropertyChanged += OnNodePropertyChanged;
         _nodeVisuals[node] = border;
         nodesLayer.Children.Add(border);
+        ApplyStatus(node);
         return border;
     }
 
     private Border BuildNodeBorder(ObservableNode node)
     {
         int maxRows = Math.Max(node.Inputs.Count, node.Outputs.Count);
-        int portRows = Math.Max(1, maxRows);
         bool hasSplit = node.Inputs.Count > 0 && node.Outputs.Count > 0;
         bool showImage = IsImagePreview(node); // Image Preview nodes get a thumbnail strip under the header
-        int firstPortRow = 1 + (showImage ? 1 : 0);
+        bool showText = IsTextNote(node);      // Text nodes get an editable comment strip under the header
+        // A strip-only node (no ports, e.g. a Text note) needs no port rows at all.
+        int portRows = maxRows > 0 || !showImage && !showText ? Math.Max(1, maxRows) : 0;
+        int firstPortRow = 1 + (showImage ? 1 : 0) + (showText ? 1 : 0);
 
         // Content: fixed pin columns hug the left/right edges while the star columns hold the labels
         // and absorb width changes. When a node has both inputs and outputs we insert a draggable
@@ -275,15 +294,31 @@ public partial class NodeCanvas : UserControl
         for (int i = 0; i < portRows; i++)
             content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
 
-        var header = new TextBlock
+        // The status dot shows the node's last run outcome (green / blue / red; grey until it has run).
+        var statusDot = new Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = StatusDotIdle,
+            Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        var title = new TextBlock
         {
             Text = node.Title,
             Foreground = HeaderBrush,
             FontWeight = FontWeights.Bold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 10, 0),
             ToolTip = node.Title
+        };
+        var header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 10, 0),
+            Children = { statusDot, title }
         };
         Grid.SetColumn(header, 0);
         Grid.SetColumnSpan(header, content.ColumnDefinitions.Count);
@@ -296,6 +331,15 @@ public partial class NodeCanvas : UserControl
             Grid.SetColumn(thumb, 0);
             Grid.SetColumnSpan(thumb, content.ColumnDefinitions.Count);
             content.Children.Add(thumb);
+        }
+
+        if (showText)
+        {
+            var box = BuildTextStrip(node);
+            Grid.SetRow(box, 1 + (showImage ? 1 : 0));
+            Grid.SetColumn(box, 0);
+            Grid.SetColumnSpan(box, content.ColumnDefinitions.Count);
+            content.Children.Add(box);
         }
 
         foreach (var port in node.Inputs)
@@ -376,6 +420,7 @@ public partial class NodeCanvas : UserControl
             CornerRadius = new CornerRadius(5),
             Child = outer
         };
+        _statusChrome[node] = (body, statusDot);
 
         return new Border
         {
@@ -393,6 +438,9 @@ public partial class NodeCanvas : UserControl
 
     /// <summary>True when this node type opts into an on-canvas image preview (it carries the thumbnail).</summary>
     private static bool IsImagePreview(ObservableNode node) => node.Node.Type is IImagePreviewNodeType;
+
+    /// <summary>True when this node is a Text note: a passive comment box with no ports, never coloured by a run.</summary>
+    private static bool IsTextNote(ObservableNode node) => node.Node is TextNode;
 
     /// <summary>The thumbnail strip of an Image Preview node: click it to open the full-size preview.</summary>
     private Border BuildImageThumb(ObservableNode node)
@@ -424,6 +472,53 @@ public partial class NodeCanvas : UserControl
         };
         _previewThumbs[node] = image;
         return box;
+    }
+
+    /// <summary>The editable comment strip of a Text node: a multi-line box, saved with the workflow.</summary>
+    private FrameworkElement BuildTextStrip(ObservableNode node)
+    {
+        var textNode = (TextNode)node.Node;
+        var box = new TextBox
+        {
+            Text = textNode.Text,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Background = new SolidColorBrush(Color.FromRgb(0x25, 0x25, 0x28)),
+            Foreground = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x5E)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(6, 4, 6, 4),
+            Margin = new Thickness(8, 4, 8, 4),
+            Height = TextStripRow - 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsReadOnlyCaretVisible = true,
+            ToolTip = "Comment text — saved with the workflow",
+        };
+        box.TextChanged += (s, e) => textNode.Text = ((TextBox)s).Text;
+        // A wheel over the (non-scrolling) padding must not bubble up and zoom the canvas.
+        box.MouseWheel += (s, e) => e.Handled = true;
+        return box;
+    }
+
+    /// <summary>Applies a node's last-run outcome to its chrome: a tame background tint plus the header dot.</summary>
+    private void ApplyStatus(ObservableNode node)
+    {
+        if (!_statusChrome.TryGetValue(node, out var chrome)) return;
+        chrome.Body.Background = node.Status switch
+        {
+            NodeStatus.Success => SuccessBackground,
+            NodeStatus.Nulled => NulledBackground,
+            NodeStatus.Failed => FailedBackground,
+            _ => NodeBackground,
+        };
+        chrome.Dot.Fill = node.Status switch
+        {
+            NodeStatus.Success => SuccessDot,
+            NodeStatus.Nulled => NulledDot,
+            NodeStatus.Failed => FailedDot,
+            _ => StatusDotIdle,
+        };
     }
 
     /// <summary>Re-reads each Image Preview node's current image into its thumbnail (call after a run).</summary>
@@ -584,6 +679,12 @@ public partial class NodeCanvas : UserControl
     private void OnNodePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (sender is not ObservableNode node || !_nodeVisuals.TryGetValue(node, out var border)) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            // Run-status changes can arrive on a worker thread (node computation runs via Task.Run).
+            Dispatcher.BeginInvoke(new Action(() => OnNodePropertyChanged(sender, e)));
+            return;
+        }
         if (e.PropertyName is nameof(ObservableNode.X) or nameof(ObservableNode.Y))
         {
             Canvas.SetLeft(border, node.X);
@@ -599,6 +700,12 @@ public partial class NodeCanvas : UserControl
         {
             border.Width = node.Width;
             RefreshConnections();
+        }
+        else if (e.PropertyName is nameof(ObservableNode.Status) or nameof(ObservableNode.StatusMessage))
+        {
+            // Colour only — the selection ring (the shell's border) is a separate element, so they never conflict.
+            ApplyStatus(node);
+            border.ToolTip = node.StatusMessage; // surface the failure / soft-failure detail, if any
         }
     }
 

@@ -43,7 +43,11 @@ public sealed class Graph
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
         foreach (var connection in Connections.Where(c => c.SourceNode == node || c.TargetNode == node).ToList())
+        {
             RemoveConnectionInternal(connection);
+            if (!ReferenceEquals(connection.TargetNode, node))
+                InvalidateDownstream(connection.TargetNode);
+        }
         Nodes.Remove(node);
         node.Graph = null;
     }
@@ -77,6 +81,7 @@ public sealed class Graph
         source.Downstream = target;
         target.Upstream = source;
         Connections.Add(connection);
+        InvalidateDownstream(to);
         return connection;
     }
 
@@ -88,6 +93,31 @@ public sealed class Graph
             upstream.Downstream = null;
             target.Upstream = null;
             Connections.RemoveAll(c => c.Source == upstream && c.Target == target);
+            InvalidateDownstream(target.Owner);
+        }
+    }
+
+    /// <summary>
+    /// Clears the run status of <paramref name="start"/> and of every node downstream of it: a
+    /// structural change (or a changed value) means those nodes' last results no longer reflect the
+    /// current graph, so they must not keep showing a stale colour.
+    /// </summary>
+    internal void InvalidateDownstream(Node start)
+    {
+        if (start is null) return;
+        var seen = new HashSet<Node>();
+        var queue = new Queue<Node>();
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!seen.Add(current)) continue;
+            current.ClearState();
+            foreach (var port in current.Outputs)
+            {
+                var next = (port as OutputPort)?.Downstream?.Owner;
+                if (next is not null) queue.Enqueue(next);
+            }
         }
     }
 

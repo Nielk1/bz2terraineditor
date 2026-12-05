@@ -114,6 +114,9 @@ public sealed class GraphEvaluator
             var stamp = ComputeStamp(node);
             if (_cache.TryGetValue(node, out var hit) && hit.Stamp == stamp)
             {
+                // Replay the run outcome recorded when this result was computed (it may have been an
+                // explicit node mark, not just the default heuristic).
+                node.SetStatus(hit.Status, hit.StatusMessage);
                 NodeFinished?.Invoke(this, new NodeFinishedEventArgs(node, fromCache: true, stopwatch.Elapsed));
                 tcs.TrySetResult();
                 return;
@@ -123,18 +126,40 @@ public sealed class GraphEvaluator
             NodeStarted?.Invoke(this, new NodeEventArgs(node));
             var context = new EvaluationContext(node, this, session);
             var result = await node.ComputeAsync(context, session.Token).ConfigureAwait(false);
-            _cache[node] = new CacheEntry(stamp, node, result);
+            var entry = new CacheEntry(stamp, node, result);
+            _cache[node] = entry;
+            node.SetStatus(entry.Status, entry.StatusMessage);
             NodeFinished?.Invoke(this, new NodeFinishedEventArgs(node, fromCache: false, stopwatch.Elapsed));
             tcs.TrySetResult();
         }
         catch (OperationCanceledException) when (session.Token.IsCancellationRequested)
         {
+            // Aborted mid-run: it produced no result, so show none.
+            node.ClearState();
             tcs.TrySetCanceled(session.Token);
         }
         catch (Exception ex)
         {
             // Pulse cancellation back into every in-flight node of this run.
             session.Cts.Cancel();
+
+            // The fault belongs to the node that raised it (carried on the exception), not to the
+            // downstream victims that merely propagated it. A victim only assigns the status when the
+            // responsible node has none yet (its own catch ran first, so this is normally a no-op).
+            var responsible = ex switch
+            {
+                NodeEvaluationException wrapped when wrapped.Node is not null => wrapped.Node,
+                NodeConfigurationException configured when configured.Node is not null => configured.Node,
+                _ => node,
+            };
+            if (responsible.Status == NodeStatus.None)
+            {
+                if (ex is NodeEvaluationException or NodeConfigurationException)
+                    responsible.SetStatus(NodeStatus.Nulled, ex.GetBaseException().Message); // soft: unusable input / configuration
+                else
+                    responsible.SetStatus(NodeStatus.Failed, ex.GetBaseException().Message); // hard: uncaught failure
+            }
+
             var isRootFault = ex is not NodeEvaluationException and not NodeConfigurationException;
             if (isRootFault)
                 NodeFailed?.Invoke(this, new NodeFailedEventArgs(node, ex));
@@ -175,7 +200,7 @@ public sealed class GraphEvaluator
         return Stamp.Mix(hash, Stamp.ValueHash(node.GetContentFingerprint()));
     }
 
-    /// <summary>A node's last computed outputs, keyed by stamp for invalidation.</summary>
+    /// <summary>A node's last computed outputs, keyed by stamp for invalidation, plus its run's display outcome.</summary>
     private sealed class CacheEntry
     {
         private readonly Dictionary<string, object?> _outputs = new(StringComparer.Ordinal);
@@ -185,9 +210,28 @@ public sealed class GraphEvaluator
             Stamp = stamp;
             foreach (var port in node.Outputs)
                 _outputs[port.Name] = result is not null && result.TryGetValue(port.Name, out var value) ? value : null;
+
+            // Fix the display outcome now — an explicit node mark wins over the default heuristic — so a
+            // later cache replay shows exactly the outcome the node reported when it actually ran.
+            if (node.Status is not NodeStatus.None)
+            {
+                Status = node.Status;
+                StatusMessage = node.StatusMessage;
+            }
+            else
+            {
+                // Default: a node with no outputs (e.g. a text note) is never coloured; otherwise any
+                // non-null output means success, and an all-null result means the node passed null on.
+                Status = node.Outputs.Count == 0 ? NodeStatus.None
+                       : _outputs.Values.Any(v => v is not null) ? NodeStatus.Success
+                       : NodeStatus.Nulled;
+                StatusMessage = null;
+            }
         }
 
         public ulong Stamp { get; }
+        public NodeStatus Status { get; }
+        public string? StatusMessage { get; }
 
         public object? Get(string portName) => _outputs.TryGetValue(portName, out var value) ? value : null;
     }

@@ -54,6 +54,15 @@ public abstract class Node
     /// <summary>Editor layout position (pixels in graph space). Ignored by the evaluator.</summary>
     public PointF Position { get; set; }
 
+    /// <summary>Editor layout width (pixels in graph space; 200 is the default/minimum). Ignored by the evaluator.</summary>
+    public float Width { get; set; } = 200f;
+
+    /// <summary>
+    /// Editor layout: the share (0..1) of the node's label space given to its input (left) side —
+    /// the position of the centre split bar. Ignored by the evaluator.
+    /// </summary>
+    public float SplitRatio { get; set; } = 0.5f;
+
     /// <summary>The graph this node belongs to (null when detached).</summary>
     public Graph? Graph { get; internal set; }
 
@@ -156,6 +165,8 @@ public abstract class Node
             stored = Convert.ChangeType(value, spec.DataType, CultureInfo.InvariantCulture);
         }
         GetInputPort(name).Value = stored;
+        // Its value changed: the node (and everything downstream of it) no longer matches the last run's result.
+        Graph?.InvalidateDownstream(this);
     }
 
     /// <summary>Pins the slot to the named global (its value is then read from that global).</summary>
@@ -189,6 +200,49 @@ public abstract class Node
     /// Override when a node's result depends on more than its parameters and inputs.
     /// </summary>
     public virtual object? GetContentFingerprint() => null;
+
+    // ── Run status (display only — never serialized) ────────────────────────────────────────
+
+    /// <summary>The outcome of this node's most recent run (drives the editor's green/blue/red display).</summary>
+    public NodeStatus Status { get; private set; } = NodeStatus.None;
+
+    /// <summary>Detail for the current status (e.g. the error text on a failure); null when there is none.</summary>
+    public string? StatusMessage { get; private set; }
+
+    /// <summary>Raised whenever <see cref="Status"/> or <see cref="StatusMessage"/> changes.</summary>
+    public event EventHandler? StatusChanged;
+
+    /// <summary>
+    /// Node-code hooks for reporting a run's outcome. The evaluator leaves the final call to the
+    /// node: an explicit mark always wins over its default heuristic (any non-null output ⇒
+    /// <see cref="NodeStatus.Success"/>, all-null ⇒ <see cref="NodeStatus.Nulled"/>). A node that
+    /// produced nothing useful should <see cref="MarkNulled"/>; success is implicit when at least
+    /// one output is non-null.
+    /// </summary>
+    protected void MarkSuccess(string? message = null) => SetStatus(NodeStatus.Success, message);
+
+    /// <summary>Soft failure: the node ran but its result is unusable (e.g. it will pass null on).</summary>
+    protected void MarkNulled(string? reason = null) => SetStatus(NodeStatus.Nulled, reason);
+
+    /// <summary>Hard failure from the node's own code (rare — the evaluator forces red on uncaught faults).</summary>
+    protected void MarkFailed(string? error = null) => SetStatus(NodeStatus.Failed, error);
+
+    /// <summary>Clears any explicit mark so the evaluator's default applies.</summary>
+    protected void UnMark() => SetStatus(NodeStatus.None, null);
+
+    /// <summary>Forces the node red. Public so an outer layer (e.g. an uncaught-exception handler) can report a failure.</summary>
+    public void SetError(string? error = null) => SetStatus(NodeStatus.Failed, error);
+
+    /// <summary>Clears the run state (before a new run, or when the node is modified).</summary>
+    public void ClearState() => SetStatus(NodeStatus.None, null);
+
+    internal void SetStatus(NodeStatus status, string? message)
+    {
+        if (Status == status && StatusMessage == message) return;
+        Status = status;
+        StatusMessage = message;
+        StatusChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// Produces the values for this node's outputs, keyed by output port name.
