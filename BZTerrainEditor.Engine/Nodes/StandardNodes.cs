@@ -1,9 +1,15 @@
+using System.Reflection;
 using BZTerrainEditor.Engine.Core;
 using BZTerrainEditor.Engine.Types;
 
 namespace BZTerrainEditor.Engine.Nodes;
 
-/// <summary>The built-in node types available out of the box.</summary>
+/// <summary>
+/// The built-in node set. Singleton node types are found by reflection (<c>[NodeExport]</c>,
+/// see <see cref="NodeDiscovery"/>) — adding a node never requires touching this class.
+/// Parameterized families (Value, Extents, Rasterize, Cast) are created here because their
+/// type arguments are data, which reflection cannot infer.
+/// </summary>
 public static class StandardNodes
 {
     /// <summary>The scalar element types the engine carries as data (heights, texture indices, info words).</summary>
@@ -22,54 +28,51 @@ public static class StandardNodes
         typeof(float), typeof(double),
     };
 
-    public static NodeRegistry Create()
+    /// <summary>The constant value types offered as Value nodes, with their stable ids.</summary>
+    public static readonly IReadOnlyList<(Type Value, string Id)> ValueFamilies = new (Type, string)[]
+    {
+        (typeof(string), "value.string"),
+        (typeof(int), "value.int"),
+        (typeof(float), "value.float"),
+        (typeof(double), "value.double"),
+        (typeof(bool), "value.bool"),
+        (typeof(PreviewColorMode), "value.previewcolormode"),
+    };
+
+    /// <summary>
+    /// Creates the built-in registry: every <c>[NodeExport]</c> node type in the engine assembly,
+    /// plus the parameterized families. Extra assemblies (e.g. plugin DLLs) may be passed to
+    /// register their exported node types alongside the built-ins.
+    /// </summary>
+    public static NodeRegistry Create(params Assembly[] additionalAssemblies)
     {
         var registry = new NodeRegistry();
 
-        // Values
-        registry.Register(new ValueNodeType<string>("value.string"));
-        registry.Register(new ValueNodeType<int>("value.int"));
-        registry.Register(new ValueNodeType<float>("value.float"));
-        registry.Register(new ValueNodeType<double>("value.double"));
-        registry.Register(new ValueNodeType<bool>("value.bool"));
-        registry.Register(new ValueNodeType<PreviewColorMode>("value.previewcolormode"));
+        // Built-ins first: on id clashes the engine's type wins.
+        var assemblies = new[] { typeof(StandardNodes).Assembly }
+            .Concat(additionalAssemblies ?? Array.Empty<Assembly>())
+            .Where(a => a is not null)
+            .Distinct()
+            .ToArray();
+        foreach (var type in NodeDiscovery.Discover(assemblies))
+            registry.Register((NodeType)Activator.CreateInstance(type)!);
 
-        // Battlezone Combat Commander (TER files and their stored-normal packing)
-        registry.Register(new TerImportNodeType());
-        registry.Register(new TerExportNodeType());
-        registry.Register(new HeightConvertNodeType());
-        registry.Register(new NormalDecodeNodeType());
-        registry.Register(new NormalEncodeNodeType());
-        registry.Register(new NormalGenerateNodeType());
+        // Parameterized families (reflection cannot choose their type arguments).
+        // Note: Activator.CreateInstance never binds optional constructor parameters, so each
+        // instantiated type must offer a constructor whose arity matches the arguments given.
+        foreach (var (value, id) in ValueFamilies)
+            registry.Register((NodeType)Activator.CreateInstance(typeof(ValueNodeType<>).MakeGenericType(value), id)!);
 
-        // Null handling (Any-typed: the concrete type is determined at run time by what's connected)
-        registry.Register(new IsNullNodeType("null.isnull"));
-        registry.Register(new CoalesceNodeType("null.coalesce"));
-
-        // Extents (min/max) for each comparable scalar element type
+        // Extents (min/max) for each comparable scalar element type.
         foreach (var element in ScalarElementTypes)
             if (typeof(IComparable).IsAssignableFrom(element))
                 registry.Register(ExtentsNodeTypes.For(element));
 
-        // Channel rasterizers for each rasterizable element type
+        // Channel rasterizers for each rasterizable element type.
         foreach (var element in RasterElementTypes)
             registry.Register(RasterizeNodeTypes.For(element));
 
-        // Image viewing / saving
-        registry.Register(new ImagePreviewNodeType());
-        registry.Register(new SaveImageNodeType());
-
-        // Color maps: split/compose the component channel maps
-        registry.Register(new Rgb24SplitNodeType());
-        registry.Register(new Rgb24ComposeNodeType());
-        registry.Register(new Rgba32SplitNodeType());
-        registry.Register(new Rgba32ComposeNodeType());
-        registry.Register(new RgbF32SplitNodeType());
-        registry.Register(new RgbF32ComposeNodeType());
-        registry.Register(new RgbaF32SplitNodeType());
-        registry.Register(new RgbaF32ComposeNodeType());
-
-        // Casts between every pair of scalar element types (scalars and arrays of any rank)
+        // Casts between every pair of scalar element types (scalars and arrays of any rank).
         foreach (var from in ScalarElementTypes)
             foreach (var to in ScalarElementTypes)
                 if (from != to)

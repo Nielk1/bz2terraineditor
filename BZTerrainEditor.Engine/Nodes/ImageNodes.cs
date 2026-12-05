@@ -25,9 +25,12 @@ public sealed class ImagePreviewNode : Node
 }
 
 /// <summary>The "image.preview" node type.</summary>
-public sealed class ImagePreviewNodeType : NodeType
+[NodeExport]
+public sealed class ImagePreviewNodeType : NodeType, IImagePreviewNodeType
 {
     public ImagePreviewNodeType() : base("image.preview") { }
+
+    public string ImageOutput => "image";
 
     public override string Name => "Image Preview";
     public override string? Description => "Shows the image on the node (click it for a full-size window) and passes it through unchanged.";
@@ -72,6 +75,7 @@ public sealed class SaveImageNode : Node
 }
 
 /// <summary>The "image.save" node type.</summary>
+[NodeExport]
 public sealed class SaveImageNodeType : NodeType
 {
     public SaveImageNodeType() : base("image.save") { }

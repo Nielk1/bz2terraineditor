@@ -48,9 +48,12 @@ public sealed class HeightConvertNode : Node
 }
 
 /// <summary>The "convert.height" node type.</summary>
+[NodeExport]
 public sealed class HeightConvertNodeType : NodeType
 {
     public HeightConvertNodeType() : base("convert.height") { }
+
+    public override string Group => "Converters";
 
     public override string Name => "Height Convert";
     public override string? Description => "Converts BZ2 (Int16) and BZCC (float) height maps in either direction.";

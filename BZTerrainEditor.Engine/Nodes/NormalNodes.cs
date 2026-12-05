@@ -51,9 +51,12 @@ public sealed class NormalDecodeNode : Node
 }
 
 /// <summary>The "ter.normal.decode" node type: stored byte normals -> a Float32 RGB normal map.</summary>
+[NodeExport]
 public sealed class NormalDecodeNodeType : NodeType
 {
     public NormalDecodeNodeType() : base("ter.normal.decode") { }
+
+    public override string Group => "Battlezone Combat Commander";
 
     public override string Name => "Battlezone Combat Commander Normal Decode";
     public override string? Description =>
@@ -102,9 +105,12 @@ public sealed class NormalEncodeNode : Node
 }
 
 /// <summary>The "ter.normal.encode" node type: a Float32 RGB normal map -> stored byte normals.</summary>
+[NodeExport]
 public sealed class NormalEncodeNodeType : NodeType
 {
     public NormalEncodeNodeType() : base("ter.normal.encode") { }
+
+    public override string Group => "Battlezone Combat Commander";
 
     public override string Name => "Battlezone Combat Commander Normal Encode";
     public override string? Description =>
@@ -161,9 +167,12 @@ public sealed class NormalGenerateNode : Node
 }
 
 /// <summary>The "ter.normal.generate" node type: float height map -> a Float32 RGB normal map.</summary>
+[NodeExport]
 public sealed class NormalGenerateNodeType : NodeType
 {
     public NormalGenerateNodeType() : base("ter.normal.generate") { }
+
+    public override string Group => "Battlezone Combat Commander";
 
     public override string Name => "Battlezone Combat Commander Normal Generate";
     public override string? Description =>

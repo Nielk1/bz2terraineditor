@@ -98,6 +98,7 @@ public sealed class Rgb24SplitNode : Node
 }
 
 /// <summary>The "color.split.rgb24" node type: UInt8 RGB map -> R/G/B byte channels.</summary>
+[NodeExport]
 public sealed class Rgb24SplitNodeType : NodeType
 {
     public Rgb24SplitNodeType() : base("color.split.rgb24") { }
@@ -141,6 +142,7 @@ public sealed class Rgba32SplitNode : Node
 }
 
 /// <summary>The "color.split.rgba32" node type: UInt8 RGBA map -> R/G/B/A byte channels.</summary>
+[NodeExport]
 public sealed class Rgba32SplitNodeType : NodeType
 {
     public Rgba32SplitNodeType() : base("color.split.rgba32") { }
@@ -184,6 +186,7 @@ public sealed class RgbF32SplitNode : Node
 }
 
 /// <summary>The "color.split.rgbf32" node type: Float32 RGB map -> R/G/B float channels.</summary>
+[NodeExport]
 public sealed class RgbF32SplitNodeType : NodeType
 {
     public RgbF32SplitNodeType() : base("color.split.rgbf32") { }
@@ -227,6 +230,7 @@ public sealed class RgbaF32SplitNode : Node
 }
 
 /// <summary>The "color.split.rgbaf32" node type: Float32 RGBA map -> R/G/B/A float channels.</summary>
+[NodeExport]
 public sealed class RgbaF32SplitNodeType : NodeType
 {
     public RgbaF32SplitNodeType() : base("color.split.rgbaf32") { }
@@ -271,6 +275,7 @@ public sealed class Rgb24ComposeNode : Node
 }
 
 /// <summary>The "color.compose.rgb24" node type: R/G/B byte channels -> UInt8 RGB map.</summary>
+[NodeExport]
 public sealed class Rgb24ComposeNodeType : NodeType
 {
     public Rgb24ComposeNodeType() : base("color.compose.rgb24") { }
@@ -316,6 +321,7 @@ public sealed class Rgba32ComposeNode : Node
 }
 
 /// <summary>The "color.compose.rgba32" node type: R/G/B/A byte channels -> UInt8 RGBA map.</summary>
+[NodeExport]
 public sealed class Rgba32ComposeNodeType : NodeType
 {
     public Rgba32ComposeNodeType() : base("color.compose.rgba32") { }
@@ -360,6 +366,7 @@ public sealed class RgbF32ComposeNode : Node
 }
 
 /// <summary>The "color.compose.rgbf32" node type: R/G/B float channels -> Float32 RGB map.</summary>
+[NodeExport]
 public sealed class RgbF32ComposeNodeType : NodeType
 {
     public RgbF32ComposeNodeType() : base("color.compose.rgbf32") { }
@@ -405,6 +412,7 @@ public sealed class RgbaF32ComposeNode : Node
 }
 
 /// <summary>The "color.compose.rgbaf32" node type: R/G/B/A float channels -> Float32 RGBA map.</summary>
+[NodeExport]
 public sealed class RgbaF32ComposeNodeType : NodeType
 {
     public RgbaF32ComposeNodeType() : base("color.compose.rgbaf32") { }

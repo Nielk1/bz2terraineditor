@@ -28,10 +28,16 @@ namespace BZTerrainEditor
             DataContext = ViewModel;
 
             // Image Preview nodes: live thumbnails + click-to-open full-size window.
-            canvas.PreviewImageResolver = node => ViewModel.GetNodeOutput(node, "image");
+            canvas.PreviewImageResolver = PreviewImage;
             canvas.PreviewRequested += OnPreviewRequested;
             ViewModel.RunCompleted += OnRunCompleted;
         }
+
+        /// <summary>The image on a preview-capable node's image output (null when the node isn't preview-capable).</summary>
+        private object? PreviewImage(BZTerrainEditor.Engine.Presentation.ObservableNode node)
+            => node.Node.Type is BZTerrainEditor.Engine.Core.IImagePreviewNodeType preview
+                ? ViewModel.GetNodeOutput(node, preview.ImageOutput)
+                : null;
 
         /// <summary>After a run: refresh every on-canvas thumbnail and the open preview window (if any).</summary>
         private void OnRunCompleted(object? sender, EventArgs e)
@@ -44,7 +50,7 @@ namespace BZTerrainEditor
         private void RefreshOpenPreview()
         {
             if (_imagePreviewWindow is { IsVisible: true, Node: { } node })
-                _imagePreviewWindow.SetImage(ViewModel.GetNodeOutput(node, "image") as ImageMap8);
+                _imagePreviewWindow.SetImage(PreviewImage(node) as ImageMap8);
         }
 
         /// <summary>Opens (or reuses) the full-size preview window for an Image Preview node.</summary>

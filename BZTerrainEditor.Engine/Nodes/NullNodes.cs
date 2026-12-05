@@ -18,9 +18,12 @@ public sealed class IsNullNode : Node
 }
 
 /// <summary>The type of an <see cref="IsNullNode"/>: value (Any) -> isNull (Bool).</summary>
+[NodeExport]
 public sealed class IsNullNodeType : NodeType
 {
-    public IsNullNodeType(string id) : base(id) { }
+    public IsNullNodeType() : base("null.isnull") { }
+
+    public override string Group => "Null Handling";
 
     public override string Name => "Is Null";
     public override string? Description => "Whether an input of any type is null.";
@@ -58,9 +61,12 @@ public sealed class CoalesceNode : Node
 }
 
 /// <summary>The type of a <see cref="CoalesceNode"/>: the first non-null of value/fallback (both Any).</summary>
+[NodeExport]
 public sealed class CoalesceNodeType : NodeType
 {
-    public CoalesceNodeType(string id) : base(id) { }
+    public CoalesceNodeType() : base("null.coalesce") { }
+
+    public override string Group => "Null Handling";
 
     public override string Name => "Coalesce";
     public override string? Description => "The first non-null of two inputs; the runtime type flows through to the output.";

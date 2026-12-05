@@ -19,6 +19,21 @@ public abstract class NodeType
 
     public virtual string? Description => null;
 
+    /// <summary>
+    /// The palette group this node type appears under (e.g. "Values"). Defaults to the
+    /// capitalized family segment of the id ("color.split.rgb24" -> "Color"); node types whose
+    /// display family differs from their id override it (e.g. "null.isnull" -> "Null Handling").
+    /// </summary>
+    public virtual string Group
+    {
+        get
+        {
+            var dot = Id.IndexOf('.', StringComparison.Ordinal);
+            var family = dot > 0 ? Id[..dot] : "other";
+            return family == "other" ? "Other" : char.ToUpperInvariant(family[0]) + family[1..];
+        }
+    }
+
     public virtual IReadOnlyList<PortSpec> Inputs { get; } = Array.Empty<PortSpec>();
     public virtual IReadOnlyList<PortSpec> Outputs { get; } = Array.Empty<PortSpec>();
 

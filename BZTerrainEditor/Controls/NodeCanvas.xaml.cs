@@ -391,8 +391,8 @@ public partial class NodeCanvas : UserControl
 
     // ── Image preview (the "image.preview" node) ───────────────────────────
 
-    /// <summary>True when this node view is an Image Preview node (it carries the on-canvas thumbnail).</summary>
-    private static bool IsImagePreview(ObservableNode node) => node.Node.Type.Id == "image.preview";
+    /// <summary>True when this node type opts into an on-canvas image preview (it carries the thumbnail).</summary>
+    private static bool IsImagePreview(ObservableNode node) => node.Node.Type is IImagePreviewNodeType;
 
     /// <summary>The thumbnail strip of an Image Preview node: click it to open the full-size preview.</summary>
     private Border BuildImageThumb(ObservableNode node)

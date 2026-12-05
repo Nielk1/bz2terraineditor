@@ -64,35 +64,14 @@ public class EditorViewModel : INotifyPropertyChanged
         ApplyOneCommand = new RelayCommand(p => ApplyOne(p as ParameterEditor), p => p is ParameterEditor);
 
         NodeGroups = _registry.All
-                         .GroupBy(t => IdPrefix(t.Id))
-                        .Select(g => new NodeGroup(GroupName(g.Key),
+                         .GroupBy(t => t.Group)
+                        .Select(g => new NodeGroup(g.Key,
                             g.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
                              .Select(t => new NodeGroupEntry(t))
                              .ToList()))
                         .OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
                          .ToList();
     }
-
-    /// <summary>The node family of a node type: the id segment before the first dot ("extents.int16" -> "extents").</summary>
-    private static string IdPrefix(string id)
-    {
-        var dot = id.IndexOf('.');
-        return dot > 0 ? id[..dot] : "other";
-    }
-
-    /// <summary>The palette header shown for a node family.</summary>
-    private static string GroupName(string prefix) => prefix switch
-    {
-        "value" => "Values",
-        "extents" => "Extents",
-        "rasterize" => "Rasterize",
-        "image" => "Image",
-        "null" => "Null Handling",
-        "convert" => "Converters",
-        "ter" => "Battlezone Combat Commander",
-        "other" => "Other",
-        _ => char.ToUpperInvariant(prefix[0]) + prefix[1..],
-    };
 
     // ── Commands ───────────────────────────────────────────────────────────
     public ICommand NewCommand { get; }

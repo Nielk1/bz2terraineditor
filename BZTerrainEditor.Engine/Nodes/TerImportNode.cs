@@ -114,9 +114,12 @@ public sealed class TerImportNode : Node
 }
 
 /// <summary>The "ter.import" node type.</summary>
+[NodeExport]
 public sealed class TerImportNodeType : NodeType
 {
     public TerImportNodeType() : base("ter.import") { }
+
+    public override string Group => "Battlezone Combat Commander";
 
     public override string Name => "Battlezone TER Import";
     public override string? Description => "Reads a BZ2 (v0-3) or BZCC (v4-6) .TER file from disk.";

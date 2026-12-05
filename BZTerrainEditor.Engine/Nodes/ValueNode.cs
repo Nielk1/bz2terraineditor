@@ -22,12 +22,15 @@ public sealed class ValueNodeType<T> : NodeType
 {
     private readonly string _name;
 
+    public ValueNodeType(string id) : this(id, null) { }
+
     public ValueNodeType(string id, string? name = null) : base(id)
     {
         _name = name ?? $"Value ({TypeDisplay.Name(typeof(T))})";
     }
 
     public override string Name => _name;
+    public override string Group => "Values";
     public override string? Description => "A constant value, set via the 'value' parameter or bound to a global input.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
