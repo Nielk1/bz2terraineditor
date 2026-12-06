@@ -47,6 +47,7 @@ public class NodeDiscoveryTests
         Assert.Equal("Values", registry["value.int"].Group);
         Assert.Equal("Null Handling", registry["null.isnull"].Group);
         Assert.Equal("Null Handling", registry["null.coalesce"].Group);
+        Assert.Equal("Meta", registry["meta.note"].Group);
         Assert.Equal("Battlezone", registry["battlezone.ter.import"].Group);
         Assert.Equal("Battlezone", registry["battlezone.upsample"].Group);
         Assert.Equal("Battlezone", registry["battlezone.ter.normal.decode"].Group);

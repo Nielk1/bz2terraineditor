@@ -40,6 +40,7 @@ public static class WorkflowSerializer
         public float X { get; set; }
         public float Y { get; set; }
         public float Width { get; set; } = 200f;
+        public float Height { get; set; } = 96f;
         public float SplitRatio { get; set; } = 0.5f;
         public string? Text { get; set; }
         public Dictionary<string, string> Params { get; set; } = new();
@@ -73,6 +74,7 @@ public static class WorkflowSerializer
                 X = node.Position.X,
                 Y = node.Position.Y,
                 Width = node.Width,
+                Height = node.Height,
                 SplitRatio = node.SplitRatio,
             };
             if (node is TextNode textNode)
@@ -130,6 +132,7 @@ public static class WorkflowSerializer
             node.Id = nodeDoc.Id;
             node.Position = new PointF(nodeDoc.X, nodeDoc.Y);
             node.Width = nodeDoc.Width;
+            node.Height = nodeDoc.Height;
             node.SplitRatio = Math.Clamp(nodeDoc.SplitRatio, 0f, 1f);
             if (node is TextNode textNode)
                 textNode.Text = nodeDoc.Text ?? string.Empty;

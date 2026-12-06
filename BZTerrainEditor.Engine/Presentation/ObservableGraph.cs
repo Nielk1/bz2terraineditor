@@ -164,6 +164,22 @@ public sealed class ObservableNode : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Editor node height in graph space (default 96), kept in sync with <see cref="Node.Height"/> and
+    /// persisted in workflow files. Used by Text Notes, whose comment strip fills it; the canvas grip
+    /// bounds it between its default (minimum) and a maximum.
+    /// </summary>
+    public double Height
+    {
+        get => Node.Height;
+        set
+        {
+            if (Math.Abs(Node.Height - value) <= double.Epsilon) return;
+            Node.Height = (float)value;
+            OnPropertyChanged(nameof(Height));
+        }
+    }
+
+    /// <summary>
     /// The share (0..1) of the node's label space given to the input (left) side — the position of the
     /// centre split bar; the output (right) side receives the remainder. 0.5 is an even split.
     /// Adjusting it rebalances the two halves without changing the node's total width.

@@ -58,6 +58,13 @@ public abstract class Node
     public float Width { get; set; } = 200f;
 
     /// <summary>
+    /// Editor layout height (pixels in graph space; 96 is the default/minimum). Used by Text Notes,
+    /// whose comment strip grows to fill it — other nodes size to their content and ignore it.
+    /// Ignored by the evaluator.
+    /// </summary>
+    public float Height { get; set; } = 96f;
+
+    /// <summary>
     /// Editor layout: the share (0..1) of the node's label space given to its input (left) side —
     /// the position of the centre split bar. Ignored by the evaluator.
     /// </summary>

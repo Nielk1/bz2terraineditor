@@ -24,9 +24,9 @@ public sealed class TextNode : Node
 [NodeExport]
 public sealed class TextNodeType : NodeType
 {
-    public TextNodeType() : base("text.note") { }
+    public TextNodeType() : base("meta.note") { }
 
-    public override string Name => "Text";
+    public override string Name => "Text Note";
     public override string? Description => "A multi-line comment for the workflow. It has no inputs or outputs and does nothing when the graph runs.";
 
     public override Node Create() => new TextNode(this);

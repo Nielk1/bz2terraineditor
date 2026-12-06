@@ -137,7 +137,7 @@ public class NodeStatusTests
     {
         var registry = StandardNodes.Create();
         var graph = new Graph();
-        var note = graph.AddNode(registry["text.note"].Create());
+        var note = graph.AddNode(registry["meta.note"].Create());
 
         var evaluator = new GraphEvaluator(graph);
         await evaluator.PullNodeAsync(note);

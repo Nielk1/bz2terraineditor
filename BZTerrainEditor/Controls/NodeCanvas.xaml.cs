@@ -34,8 +34,12 @@ public partial class NodeCanvas : UserControl
     private const double BodyInset = NodeSelBorder + NodeBodyBorder; // inset from a node's edge to its content
     private const double SplitGripWidth = 10; // width of the input/output divider handle
     private const double MinSplit = 0.15;     // a half's minimum share of the label space
-    private const double ImageThumbRow = 96;  // the image thumbnail strip in an Image Preview node
-    private const double TextStripRow = 96;   // the editable comment strip in a Text node
+    private const double ImageThumbRow = 96;   // the image thumbnail strip in an Image Preview node
+
+    // A Text Note's height is explicit and user-resizable via a bottom grip; these bound the drag.
+    private const double MinNodeHeight = 96;   // header + a ~3-line comment strip (a note's default is its minimum)
+    private const double MaxNodeHeight = 480;  // beyond this the comment scrolls instead of the note growing
+    private const double GripHeight = 8;       // height of the bottom-edge resize handle (Text Notes)
 
     private static readonly Brush NormalBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3E));
     private static readonly Brush SelectedBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0xA0, 0xFF));
@@ -254,7 +258,7 @@ public partial class NodeCanvas : UserControl
         int maxRows = Math.Max(node.Inputs.Count, node.Outputs.Count);
         bool hasSplit = node.Inputs.Count > 0 && node.Outputs.Count > 0;
         bool showImage = IsImagePreview(node); // Image Preview nodes get a thumbnail strip under the header
-        bool showText = IsTextNote(node);      // Text nodes get an editable comment strip under the header
+        bool showText = IsTextNote(node);      // Text Notes get an editable comment strip under the header
         // A strip-only node (no ports, e.g. a Text note) needs no port rows at all.
         int portRows = maxRows > 0 || !showImage && !showText ? Math.Max(1, maxRows) : 0;
         int firstPortRow = 1 + (showImage ? 1 : 0) + (showText ? 1 : 0);
@@ -291,6 +295,9 @@ public partial class NodeCanvas : UserControl
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
         if (showImage)
             content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ImageThumbRow) });
+        // The comment strip is a star row: it fills whatever height the note is set to (bottom grip).
+        if (showText)
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         for (int i = 0; i < portRows; i++)
             content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
 
@@ -422,16 +429,44 @@ public partial class NodeCanvas : UserControl
         };
         _statusChrome[node] = (body, statusDot);
 
-        return new Border
+        // Text Notes are height-resizable: a thin bottom-edge grip below the body, with the comment
+        // strip (a star row) filling whatever height the note is set to.
+        UIElement shellChild = body;
+        if (showText)
+        {
+            var heightOuter = new Grid();
+            heightOuter.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            heightOuter.RowDefinitions.Add(new RowDefinition { Height = new GridLength(GripHeight) });
+            Grid.SetRow(body, 0);
+            heightOuter.Children.Add(body);
+
+            var hGrip = new Thumb
+            {
+                Height = GripHeight,
+                Cursor = Cursors.SizeNS,
+                Tag = node,
+                ToolTip = "Drag to resize height",
+                Template = DottedDividerTemplate(),
+            };
+            hGrip.DragDelta += OnHeightGripDragDelta;
+            Grid.SetRow(hGrip, 1);
+            heightOuter.Children.Add(hGrip);
+            shellChild = heightOuter;
+        }
+
+        var shell = new Border
         {
             Width = node.Width,
             Background = Brushes.Transparent,
             BorderBrush = Brushes.Transparent,  // becomes SelectedBrush when selected (thickness stays constant)
             BorderThickness = new Thickness(NodeSelBorder),
             CornerRadius = new CornerRadius(7),
-            Child = body,
+            Child = shellChild,
             Cursor = Cursors.Hand
         };
+        if (showText)
+            shell.Height = node.Height;   // only Text Notes use the height (their comment strip fills it)
+        return shell;
     }
 
     // ── Image preview (the "image.preview" node) ───────────────────────────
@@ -474,8 +509,8 @@ public partial class NodeCanvas : UserControl
         return box;
     }
 
-    /// <summary>The editable comment strip of a Text node: a multi-line box, saved with the workflow.</summary>
-    private FrameworkElement BuildTextStrip(ObservableNode node)
+    /// <summary>The editable comment strip of a Text Note: a multi-line box, saved with the workflow.</summary>
+    private TextBox BuildTextStrip(ObservableNode node)
     {
         var textNode = (TextNode)node.Node;
         var box = new TextBox
@@ -484,14 +519,13 @@ public partial class NodeCanvas : UserControl
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalAlignment = VerticalAlignment.Stretch,
             Background = new SolidColorBrush(Color.FromRgb(0x25, 0x25, 0x28)),
             Foreground = Brushes.White,
             BorderBrush = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x5E)),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(6, 4, 6, 4),
             Margin = new Thickness(8, 4, 8, 4),
-            Height = TextStripRow - 10,
-            VerticalAlignment = VerticalAlignment.Center,
             IsReadOnlyCaretVisible = true,
             ToolTip = "Comment text — saved with the workflow",
         };
@@ -701,6 +735,10 @@ public partial class NodeCanvas : UserControl
             border.Width = node.Width;
             RefreshConnections();
         }
+        else if (e.PropertyName == nameof(ObservableNode.Height))
+        {
+            border.Height = node.Height;
+        }
         else if (e.PropertyName is nameof(ObservableNode.Status) or nameof(ObservableNode.StatusMessage))
         {
             // Colour only — the selection ring (the shell's border) is a separate element, so they never conflict.
@@ -793,6 +831,14 @@ public partial class NodeCanvas : UserControl
         if (sender is not Thumb grip || grip.Tag is not ObservableNode node) return;
         double delta = e.HorizontalChange / scale.ScaleX;
         node.Width = Math.Max(MinNodeWidth, node.Width + delta);
+    }
+
+    /// <summary>Grows/shrinks a Text Note via its bottom grip; its comment strip fills the new height.</summary>
+    private void OnHeightGripDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (sender is not Thumb grip || grip.Tag is not ObservableNode node) return;
+        double delta = e.VerticalChange / scale.ScaleY;
+        node.Height = Math.Clamp(node.Height + delta, MinNodeHeight, MaxNodeHeight);
     }
 
     /// <summary>Rebalances a node's input/output halves via its centre divider, keeping total width fixed.</summary>

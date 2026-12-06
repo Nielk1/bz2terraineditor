@@ -19,7 +19,7 @@ public class StandardNodesTests
             "extents.int8", "extents.int16", "extents.int32", "extents.uint8", "extents.uint32", "extents.uint4", "extents.float32", "extents.float64",
             "rasterize.int16", "rasterize.uint8", "rasterize.uint32", "rasterize.uint4", "rasterize.float32", "rasterize.float64",
             "image.preview", "image.save",
-            "text.note",
+            "meta.note",
             "color.split.rgb24", "color.compose.rgb24",
             "color.split.rgba32", "color.compose.rgba32",
             "color.split.rgbf32", "color.compose.rgbf32",
