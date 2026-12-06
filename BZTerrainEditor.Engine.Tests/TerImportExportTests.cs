@@ -376,21 +376,21 @@ public class TerImportExportTests : IDisposable
         var layer3 = await evaluator.PullAsync<UInt4[,]>(import.Output<UInt4[,]>("layer3"));
         Assert.Equal(new UInt4(10), layer3![0, 0]);
 
-        var uv0 = await evaluator.PullAsync<EnumMap<UVMode>>(import.Output<EnumMap<UVMode>>("uvMode0"));
-        Assert.Equal(UVMode.Triplanar, uv0!.Data[0]);
-        Assert.Equal(UVMode.Planar, uv0.Data[1]);
+        var uv0 = await evaluator.PullAsync<UVMode[,]>((import.Output<UVMode[,]>("uvMode0")));
+        Assert.Equal(UVMode.Triplanar, uv0![0, 0]);
+        Assert.Equal(UVMode.Planar, uv0[0, 1]);
 
-        var sym0 = await evaluator.PullAsync<EnumMap<TileSymmetry>>(import.Output<EnumMap<TileSymmetry>>("symmetry0"));
-        Assert.Equal(TileSymmetry.Mirror, sym0!.Data[0]);
+        var sym0 = await evaluator.PullAsync<TileSymmetry[,]>((import.Output<TileSymmetry[,]>("symmetry0")));
+        Assert.Equal(TileSymmetry.Mirror, sym0![0, 0]);
 
-        var scale0 = await evaluator.PullAsync<EnumMap<TileScale>>(import.Output<EnumMap<TileScale>>("scale0"));
-        Assert.Equal(TileScale.Quarter, scale0!.Data[0]);
+        var scale0 = await evaluator.PullAsync<TileScale[,]>((import.Output<TileScale[,]>("scale0")));
+        Assert.Equal(TileScale.Quarter, scale0![0, 0]);
 
-        var uv2 = await evaluator.PullAsync<EnumMap<UVMode>>(import.Output<EnumMap<UVMode>>("uvMode2"));
-        Assert.Equal(UVMode.WallLock, uv2!.Data[3]);
+        var uv2 = await evaluator.PullAsync<UVMode[,]>((import.Output<UVMode[,]>("uvMode2")));
+        Assert.Equal(UVMode.WallLock, uv2![1, 1]);
 
-        var scale2 = await evaluator.PullAsync<EnumMap<TileScale>>(import.Output<EnumMap<TileScale>>("scale2"));
-        Assert.Equal(TileScale.One, scale2!.Data[3]);
+        var scale2 = await evaluator.PullAsync<TileScale[,]>((import.Output<TileScale[,]>("scale2")));
+        Assert.Equal(TileScale.One, scale2![1, 1]);
     }
 
     [Fact]
@@ -400,9 +400,9 @@ public class TerImportExportTests : IDisposable
         var (graph, import) = MakeImportGraph(file);
         var evaluator = new GraphEvaluator(graph);
 
-        Assert.Null(await evaluator.PullAsync<EnumMap<UVMode>>(import.Output<EnumMap<UVMode>>("uvMode0")));
-        Assert.Null(await evaluator.PullAsync<EnumMap<TileSymmetry>>(import.Output<EnumMap<TileSymmetry>>("symmetry0")));
-        Assert.Null(await evaluator.PullAsync<EnumMap<TileScale>>(import.Output<EnumMap<TileScale>>("scale0")));
+        Assert.Null(await evaluator.PullAsync<UVMode[,]>(import.Output<UVMode[,]>("uvMode0")));
+        Assert.Null(await evaluator.PullAsync<TileSymmetry[,]>(import.Output<TileSymmetry[,]>("symmetry0")));
+        Assert.Null(await evaluator.PullAsync<TileScale[,]>(import.Output<TileScale[,]>("scale0")));
     }
 
     [Fact]
@@ -423,9 +423,9 @@ public class TerImportExportTests : IDisposable
         for (int layer = 0; layer < 4; layer++)
         {
             graph.Connect(import.Output<UInt4[,]>("layer" + layer), export.Input<UInt4[,]>("layer" + layer));
-            graph.Connect(import.Output<EnumMap<UVMode>>("uvMode" + layer), export.Input<EnumMap<UVMode>>("uvMode" + layer));
-            graph.Connect(import.Output<EnumMap<TileSymmetry>>("symmetry" + layer), export.Input<EnumMap<TileSymmetry>>("symmetry" + layer));
-            graph.Connect(import.Output<EnumMap<TileScale>>("scale" + layer), export.Input<EnumMap<TileScale>>("scale" + layer));
+            graph.Connect(import.Output<UVMode[,]>("uvMode" + layer), export.Input<UVMode[,]>("uvMode" + layer));
+            graph.Connect(import.Output<TileSymmetry[,]>("symmetry" + layer), export.Input<TileSymmetry[,]>("symmetry" + layer));
+            graph.Connect(import.Output<TileScale[,]>("scale" + layer), export.Input<TileScale[,]>("scale" + layer));
         }
         graph.Connect(import.Output<bool[,]>("cliff"), export.Input<bool[,]>("cliff"));
         graph.Connect(import.Output<bool[,]>("water"), export.Input<bool[,]>("water"));
@@ -457,7 +457,7 @@ public class TerImportExportTests : IDisposable
         export.SetValue("path", outPath);
         export.SetValue("version", 5);
         graph.Connect(import.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
-        graph.Connect(import.Output<EnumMap<UVMode>>("uvMode0"), export.Input<EnumMap<UVMode>>("uvMode0"));
+        graph.Connect(import.Output<UVMode[,]>("uvMode0"), export.Input<UVMode[,]>("uvMode0"));
 
         var ex = await Record.ExceptionAsync(async () => await
             new GraphEvaluator(graph).PullAsync<string>(export.Output<string>("file")));

@@ -85,23 +85,6 @@ public sealed record AlphaMap8
     }
 }
 
-/// <summary>Flattened per-element enum map (row-major, one element per pixel or cluster).</summary>
-public sealed record EnumMap<TEnum> where TEnum : unmanaged, Enum
-{
-    public int W { get; }
-    public int H { get; }
-    public TEnum[] Data { get; }
-
-    public EnumMap(int w, int h, TEnum[] data)
-    {
-        W = w;
-        H = h;
-        Data = data ?? throw new ArgumentNullException(nameof(data));
-        if (Data.Length != (long)W * H)
-            throw new ArgumentException($"Data length {Data.Length} does not match W*H ({(long)W * H}).", nameof(data));
-    }
-}
-
 /// <summary>
 /// A rendered 8-bit image (either "gray8" with W*H pixels, or "rgb24" with W*H*3 bytes).
 /// UI-agnostic on purpose: WPF can wrap it in a BitmapSource, the CLI can write it as PBM.

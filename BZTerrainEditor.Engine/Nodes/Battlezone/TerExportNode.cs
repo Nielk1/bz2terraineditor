@@ -40,15 +40,15 @@ public sealed class TerExportNode : Node
         var hasAlpha2 = ctx.TryGetInput<AlphaMap8>("alpha2", out var alpha2);
         var hasAlpha3 = ctx.TryGetInput<AlphaMap8>("alpha3", out var alpha3);
         var tileLayers = new UInt4[,]?[TerFileBase.TILE_LAYERS];
-        var uvModes = new EnumMap<UVMode>?[TerFileBase.TILE_LAYERS];
-        var symmetries = new EnumMap<TileSymmetry>?[TerFileBase.TILE_LAYERS];
-        var scales = new EnumMap<TileScale>?[TerFileBase.TILE_LAYERS];
+        var uvModes = new UVMode[,]?[TerFileBase.TILE_LAYERS];
+        var symmetries = new TileSymmetry[,]?[TerFileBase.TILE_LAYERS];
+        var scales = new TileScale[,]?[TerFileBase.TILE_LAYERS];
         for (int layer = 0; layer < TerFileBase.TILE_LAYERS; layer++)
         {
             ctx.TryGetInput<UInt4[,]>($"layer{layer}", out tileLayers[layer]);
-            ctx.TryGetInput<EnumMap<UVMode>>($"uvMode{layer}", out uvModes[layer]);
-            ctx.TryGetInput<EnumMap<TileSymmetry>>($"symmetry{layer}", out symmetries[layer]);
-            ctx.TryGetInput<EnumMap<TileScale>>($"scale{layer}", out scales[layer]);
+            ctx.TryGetInput<UVMode[,]>($"uvMode{layer}", out uvModes[layer]);
+            ctx.TryGetInput<TileSymmetry[,]>($"symmetry{layer}", out symmetries[layer]);
+            ctx.TryGetInput<TileScale[,]>($"scale{layer}", out scales[layer]);
         }
         var hasCliff = ctx.TryGetInput<bool[,]>("cliff", out var cliff);
         var hasWater = ctx.TryGetInput<bool[,]>("water", out var water);
@@ -67,12 +67,12 @@ public sealed class TerExportNode : Node
         {
             if (tileLayers[layer] is { } tile && (tile.GetLength(0) != tileRows || tile.GetLength(1) != tileCols))
                 throw new NodeConfigurationException(this, $"'layer{layer}' is {tile.GetLength(1)}x{tile.GetLength(0)} clusters, but version {version} expects {tileCols}x{tileRows} (cluster size {clusterSize}). Resample the cluster map first.");
-            if (uvModes[layer] is { } uv && (uv.W != tileCols || uv.H != tileRows))
-                throw new NodeConfigurationException(this, $"'uvMode{layer}' is {uv.W}x{uv.H} clusters, but version {version} expects {tileCols}x{tileRows}.");
-            if (symmetries[layer] is { } sym && (sym.W != tileCols || sym.H != tileRows))
-                throw new NodeConfigurationException(this, $"'symmetry{layer}' is {sym.W}x{sym.H} clusters, but version {version} expects {tileCols}x{tileRows}.");
-            if (scales[layer] is { } sc && (sc.W != tileCols || sc.H != tileRows))
-                throw new NodeConfigurationException(this, $"'scale{layer}' is {sc.W}x{sc.H} clusters, but version {version} expects {tileCols}x{tileRows}.");
+            if (uvModes[layer] is { } uv && (uv.GetLength(0) != tileRows || uv.GetLength(1) != tileCols))
+                throw new NodeConfigurationException(this, $"'uvMode{layer}' is {uv.GetLength(1)}x{uv.GetLength(0)} clusters, but version {version} expects {tileCols}x{tileRows}.");
+            if (symmetries[layer] is { } sym && (sym.GetLength(0) != tileRows || sym.GetLength(1) != tileCols))
+                throw new NodeConfigurationException(this, $"'symmetry{layer}' is {sym.GetLength(1)}x{sym.GetLength(0)} clusters, but version {version} expects {tileCols}x{tileRows}.");
+            if (scales[layer] is { } sc && (sc.GetLength(0) != tileRows || sc.GetLength(1) != tileCols))
+                throw new NodeConfigurationException(this, $"'scale{layer}' is {sc.GetLength(1)}x{sc.GetLength(0)} clusters, but version {version} expects {tileCols}x{tileRows}.");
         }
         if (cliff is { } cliffGrid && (cliffGrid.GetLength(0) != rows || cliffGrid.GetLength(1) != cols))
             throw new NodeConfigurationException(this, $"'cliff' grid {cliffGrid.GetLength(1)}x{cliffGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
@@ -164,9 +164,9 @@ public sealed class TerExportNode : Node
                     for (int x = 0; x < tileCols; x++)
                     {
                         byte config = 0;
-                        if (uvModes[layer] is { } uv) config |= (byte)((byte)uv.Data[y * uv.W + x] << 6);
-                        if (symmetries[layer] is { } sym) config |= (byte)((byte)sym.Data[y * sym.W + x] << 3);
-                        if (scales[layer] is { } sc) config |= (byte)sc.Data[y * sc.W + x];
+                        if (uvModes[layer] is { } uv) config |= (byte)((byte)uv[y, x] << 6);
+                        if (symmetries[layer] is { } sym) config |= (byte)((byte)sym[y, x] << 3);
+                        if (scales[layer] is { } sc) config |= (byte)sc[y, x];
                         ter.LayerConfig[layer][y, x] = config;
                     }
             }
@@ -229,18 +229,18 @@ public sealed class TerExportNodeType : NodeType
         new PortSpec("building", typeof(bool[,]), "Cells flagged as building (optional)."),
         new PortSpec("lava", typeof(bool[,]), "Cells flagged as lava (optional)."),
         new PortSpec("sloped", typeof(bool[,]), "Cells flagged as sloped (optional)."),
-        new PortSpec("uvMode0", typeof(EnumMap<UVMode>), "UV mode of layer 0 (v6 only; cluster space)."),
-        new PortSpec("uvMode1", typeof(EnumMap<UVMode>), "UV mode of layer 1 (v6 only; cluster space)."),
-        new PortSpec("uvMode2", typeof(EnumMap<UVMode>), "UV mode of layer 2 (v6 only; cluster space)."),
-        new PortSpec("uvMode3", typeof(EnumMap<UVMode>), "UV mode of layer 3 (v6 only; cluster space)."),
-        new PortSpec("symmetry0", typeof(EnumMap<TileSymmetry>), "Orientation of layer 0 (v6 only; cluster space)."),
-        new PortSpec("symmetry1", typeof(EnumMap<TileSymmetry>), "Orientation of layer 1 (v6 only; cluster space)."),
-        new PortSpec("symmetry2", typeof(EnumMap<TileSymmetry>), "Orientation of layer 2 (v6 only; cluster space)."),
-        new PortSpec("symmetry3", typeof(EnumMap<TileSymmetry>), "Orientation of layer 3 (v6 only; cluster space)."),
-        new PortSpec("scale0", typeof(EnumMap<TileScale>), "Tiling scale of layer 0 (v6 only; cluster space)."),
-        new PortSpec("scale1", typeof(EnumMap<TileScale>), "Tiling scale of layer 1 (v6 only; cluster space)."),
-        new PortSpec("scale2", typeof(EnumMap<TileScale>), "Tiling scale of layer 2 (v6 only; cluster space)."),
-        new PortSpec("scale3", typeof(EnumMap<TileScale>), "Tiling scale of layer 3 (v6 only; cluster space)."),
+        new PortSpec("uvMode0", typeof(UVMode[,]), "UV mode of layer 0 (v6 only; cluster space)."),
+        new PortSpec("uvMode1", typeof(UVMode[,]), "UV mode of layer 1 (v6 only; cluster space)."),
+        new PortSpec("uvMode2", typeof(UVMode[,]), "UV mode of layer 2 (v6 only; cluster space)."),
+        new PortSpec("uvMode3", typeof(UVMode[,]), "UV mode of layer 3 (v6 only; cluster space)."),
+        new PortSpec("symmetry0", typeof(TileSymmetry[,]), "Orientation of layer 0 (v6 only; cluster space)."),
+        new PortSpec("symmetry1", typeof(TileSymmetry[,]), "Orientation of layer 1 (v6 only; cluster space)."),
+        new PortSpec("symmetry2", typeof(TileSymmetry[,]), "Orientation of layer 2 (v6 only; cluster space)."),
+        new PortSpec("symmetry3", typeof(TileSymmetry[,]), "Orientation of layer 3 (v6 only; cluster space)."),
+        new PortSpec("scale0", typeof(TileScale[,]), "Tiling scale of layer 0 (v6 only; cluster space)."),
+        new PortSpec("scale1", typeof(TileScale[,]), "Tiling scale of layer 1 (v6 only; cluster space)."),
+        new PortSpec("scale2", typeof(TileScale[,]), "Tiling scale of layer 2 (v6 only; cluster space)."),
+        new PortSpec("scale3", typeof(TileScale[,]), "Tiling scale of layer 3 (v6 only; cluster space)."),
         new PortSpec("path", typeof(string), null, new FilePathEditor { IsSave = true, Filter = "TER files (*.ter)|*.ter|All files (*.*)|*.*" }, "Output .TER file path."),
         new PortSpec("version", typeof(int), 3, new NumberEditor(), "TER version: 0-3 = BZ2, 4-6 = BZCC."),
     };

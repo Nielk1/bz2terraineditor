@@ -67,9 +67,9 @@ public sealed class TerImportNode : Node
         for (int layer = 0; layer < TerFileBase.TILE_LAYERS; layer++)
         {
             var config = haveLayerConfig ? ter.LayerConfig[layer] : null;
-            outputs[$"uvMode{layer}"] = config is null ? null : ToEnumMap(config, b => (UVMode)((b >> 6) & 0x3));
-            outputs[$"symmetry{layer}"] = config is null ? null : ToEnumMap(config, b => (TileSymmetry)((b >> 3) & 0x7));
-            outputs[$"scale{layer}"] = config is null ? null : ToEnumMap(config, b => (TileScale)(b & 0x7));
+            outputs[$"uvMode{layer}"] = config is null ? null : ToEnumArray(config, b => (UVMode)((b >> 6) & 0x3));
+            outputs[$"symmetry{layer}"] = config is null ? null : ToEnumArray(config, b => (TileSymmetry)((b >> 3) & 0x7));
+            outputs[$"scale{layer}"] = config is null ? null : ToEnumArray(config, b => (TileScale)(b & 0x7));
         }
         return outputs;
     }
@@ -127,16 +127,15 @@ public sealed class TerImportNode : Node
         return map;
     }
 
-    /// <summary>Decodes one field of the per-cluster LayerConfig byte into a per-cluster enum map.</summary>
-    public static EnumMap<T> ToEnumMap<T>(byte[,] source, Func<byte, T> decode) where T : unmanaged, Enum
+    /// <summary>Decodes one field of the per-cluster LayerConfig byte into a per-cluster enum grid.</summary>
+    public static T[,] ToEnumArray<T>(byte[,] source, Func<byte, T> decode) where T : Enum
     {
         int h = source.GetLength(0), w = source.GetLength(1);
-        var data = new T[w * h];
-        int i = 0;
+        var map = new T[h, w];
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
-                data[i++] = decode(source[y, x]);
-        return new EnumMap<T>(w, h, data);
+                map[y, x] = decode(source[y, x]);
+        return map;
     }
 }
 
@@ -172,18 +171,18 @@ public sealed class TerImportNodeType : NodeType
         new PortSpec("building", typeof(bool[,]), "Cells flagged as building (vertex space)."),
         new PortSpec("lava", typeof(bool[,]), "Cells flagged as lava (vertex space)."),
         new PortSpec("sloped", typeof(bool[,]), "Cells flagged as sloped (vertex space)."),
-        new PortSpec("uvMode0", typeof(EnumMap<UVMode>), "UV mode of layer 0 per cluster (v6 only; null otherwise)."),
-        new PortSpec("uvMode1", typeof(EnumMap<UVMode>), "UV mode of layer 1 per cluster (v6 only; null otherwise)."),
-        new PortSpec("uvMode2", typeof(EnumMap<UVMode>), "UV mode of layer 2 per cluster (v6 only; null otherwise)."),
-        new PortSpec("uvMode3", typeof(EnumMap<UVMode>), "UV mode of layer 3 per cluster (v6 only; null otherwise)."),
-        new PortSpec("symmetry0", typeof(EnumMap<TileSymmetry>), "Orientation of layer 0 per cluster (v6 only; null otherwise)."),
-        new PortSpec("symmetry1", typeof(EnumMap<TileSymmetry>), "Orientation of layer 1 per cluster (v6 only; null otherwise)."),
-        new PortSpec("symmetry2", typeof(EnumMap<TileSymmetry>), "Orientation of layer 2 per cluster (v6 only; null otherwise)."),
-        new PortSpec("symmetry3", typeof(EnumMap<TileSymmetry>), "Orientation of layer 3 per cluster (v6 only; null otherwise)."),
-        new PortSpec("scale0", typeof(EnumMap<TileScale>), "Tiling scale of layer 0 per cluster (v6 only; null otherwise)."),
-        new PortSpec("scale1", typeof(EnumMap<TileScale>), "Tiling scale of layer 1 per cluster (v6 only; null otherwise)."),
-        new PortSpec("scale2", typeof(EnumMap<TileScale>), "Tiling scale of layer 2 per cluster (v6 only; null otherwise)."),
-        new PortSpec("scale3", typeof(EnumMap<TileScale>), "Tiling scale of layer 3 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode0", typeof(UVMode[,]), "UV mode of layer 0 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode1", typeof(UVMode[,]), "UV mode of layer 1 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode2", typeof(UVMode[,]), "UV mode of layer 2 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode3", typeof(UVMode[,]), "UV mode of layer 3 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry0", typeof(TileSymmetry[,]), "Orientation of layer 0 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry1", typeof(TileSymmetry[,]), "Orientation of layer 1 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry2", typeof(TileSymmetry[,]), "Orientation of layer 2 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry3", typeof(TileSymmetry[,]), "Orientation of layer 3 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale0", typeof(TileScale[,]), "Tiling scale of layer 0 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale1", typeof(TileScale[,]), "Tiling scale of layer 1 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale2", typeof(TileScale[,]), "Tiling scale of layer 2 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale3", typeof(TileScale[,]), "Tiling scale of layer 3 per cluster (v6 only; null otherwise)."),
     };
 
     public override Node Create() => new TerImportNode(this);
