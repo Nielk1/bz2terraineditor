@@ -143,12 +143,19 @@ public class TerImportExportTests : IDisposable
         export.SetValue("version", 3);
 
         graph.Connect(import.Output<Int16[,]>("height16"), export.Input<Int16[,]>("height16"));
-        graph.Connect(import.Output<UInt32[,]>("info"), export.Input<UInt32[,]>("info"));
+        graph.Connect(import.Output<UInt4[,]>("layer0"), export.Input<UInt4[,]>("layer0"));
+        graph.Connect(import.Output<UInt4[,]>("layer1"), export.Input<UInt4[,]>("layer1"));
+        graph.Connect(import.Output<UInt4[,]>("layer2"), export.Input<UInt4[,]>("layer2"));
+        graph.Connect(import.Output<UInt4[,]>("layer3"), export.Input<UInt4[,]>("layer3"));
         graph.Connect(import.Output<ColorMapRgb24>("color"), export.Input<ColorMapRgb24>("color"));
         graph.Connect(import.Output<AlphaMap8>("alpha1"), export.Input<AlphaMap8>("alpha1"));
         graph.Connect(import.Output<AlphaMap8>("alpha2"), export.Input<AlphaMap8>("alpha2"));
         graph.Connect(import.Output<AlphaMap8>("alpha3"), export.Input<AlphaMap8>("alpha3"));
-        graph.Connect(import.Output<FlagsMap<CellType>>("cell"), export.Input<FlagsMap<CellType>>("cell"));
+        graph.Connect(import.Output<bool[,]>("cliff"), export.Input<bool[,]>("cliff"));
+        graph.Connect(import.Output<bool[,]>("water"), export.Input<bool[,]>("water"));
+        graph.Connect(import.Output<bool[,]>("building"), export.Input<bool[,]>("building"));
+        graph.Connect(import.Output<bool[,]>("lava"), export.Input<bool[,]>("lava"));
+        graph.Connect(import.Output<bool[,]>("sloped"), export.Input<bool[,]>("sloped"));
         graph.Connect(import.Output<byte[,]>("normal"), export.Input<byte[,]>("normal"));
 
         var evaluator = new GraphEvaluator(graph);
@@ -161,7 +168,10 @@ public class TerImportExportTests : IDisposable
         var roundTripped = (BZ2TerFile)TerFileBase.Read(outPath);
         Assert.Equal((uint)3, roundTripped.Version);
         AssertGridsEqual(reference.HeightMap, roundTripped.HeightMap);
-        AssertGridsEqual(reference.Info, roundTripped.Info);
+        // Tile indices (info bits 0-15) round-trip; visibility/owner/build are intentionally not carried.
+        for (int y = 0; y < reference.Info.GetLength(0); y++)
+            for (int x = 0; x < reference.Info.GetLength(1); x++)
+                Assert.Equal(reference.Info[y, x] & 0xFFFF, roundTripped.Info[y, x] & 0xFFFF);
         AssertGridsEqual(reference.Cell, roundTripped.Cell);
         AssertGridsEqual(reference.NormalMap, roundTripped.NormalMap);
         for (int layer = 0; layer < 3; layer++)
@@ -289,7 +299,7 @@ public class TerImportExportTests : IDisposable
     }
 
     [Fact]
-    public async Task Export_MismatchedInfoGrid_Throws()
+    public async Task Export_MismatchedLayerGrid_Throws()
     {
         // An info grid from a different-resolution map cannot be written to the upsampled file.
         var file = FindTestFile("TERR 3", "river.ter");
@@ -309,7 +319,167 @@ public class TerImportExportTests : IDisposable
 
         graph.Connect(import.Output<Int16[,]>("height16"), upsample.Input<Int16[,]>("height16"));
         graph.Connect(upsample.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
-        graph.Connect(otherImport.Output<UInt32[,]>("info"), export.Input<UInt32[,]>("info"));
+        graph.Connect(otherImport.Output<UInt4[,]>("layer0"), export.Input<UInt4[,]>("layer0"));
+
+        var ex = await Record.ExceptionAsync(async () => await
+            new GraphEvaluator(graph).PullAsync<string>(export.Output<string>("file")));
+        Assert.IsType<NodeConfigurationException>(ex);
+        Assert.False(File.Exists(outPath));
+    }
+
+    /// <summary>Builds a small v6 BZCC file (32x32 grid, 2x2 clusters) with known cell flags, tile indices, and layer config.</summary>
+    private static string MakeV6File(string path)
+    {
+        var ter = new BZCCTerFile(6, 0, 0, 32, 32);
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+            {
+                ter.HeightMap[y, x] = (float)(x + y);
+                ter.ColorMap[y, x] = new Color24(10, 20, 30);
+                ter.Alpha[0][y, x] = 255;
+                ter.Alpha[1][y, x] = 200;
+                ter.Alpha[2][y, x] = 100;
+            }
+        ter.Cell[3, 4] = CellType.Water | CellType.Cliff;
+        ter.Info[0, 0] = 0x0000A000; // layer 3 tile index 10
+        ter.Info[1, 1] = 0x00030201; // layer 0=1, layer 1=2, layer 2=3
+        ter.LayerConfig[0][0, 0] = (byte)((2 << 6) | (4 << 3) | 5); // Triplanar, Mirror, Quarter
+        ter.LayerConfig[2][1, 1] = (byte)((3 << 6) | (7 << 3) | 0); // WallLock, MirrorRotate270, One
+        ter.Write(path);
+        return path;
+    }
+
+    [Fact]
+    public void V6_File_RoundTripsTileNibblesAndLayerConfig()
+    {
+        var file = MakeV6File(Path.Combine(_tempDir, "v6direct.ter"));
+        var ter = (BZCCTerFile)TerFileBase.Read(file);
+        Assert.Equal(0x0000A000u, ter.Info[0, 0]);
+        Assert.Equal(10, ter.GetTextureLayer(3, 0, 0));
+        Assert.Equal(1, ter.GetTextureLayer(0, 16, 16));
+    }
+
+    [Fact]
+    public async Task Import_V6_ExposesCellFlagsAndLayerConfig()
+    {
+        var file = MakeV6File(Path.Combine(_tempDir, "v6.ter"));
+        var (graph, import) = MakeImportGraph(file);
+        var evaluator = new GraphEvaluator(graph);
+
+        var water = await evaluator.PullAsync<bool[,]>(import.Output<bool[,]>("water"));
+        Assert.True(water![3, 4]);
+        Assert.False(water[0, 0]);
+
+        var cliff = await evaluator.PullAsync<bool[,]>(import.Output<bool[,]>("cliff"));
+        Assert.True(cliff![3, 4]);
+
+        var layer3 = await evaluator.PullAsync<UInt4[,]>(import.Output<UInt4[,]>("layer3"));
+        Assert.Equal(new UInt4(10), layer3![0, 0]);
+
+        var uv0 = await evaluator.PullAsync<EnumMap<UVMode>>(import.Output<EnumMap<UVMode>>("uvMode0"));
+        Assert.Equal(UVMode.Triplanar, uv0!.Data[0]);
+        Assert.Equal(UVMode.Planar, uv0.Data[1]);
+
+        var sym0 = await evaluator.PullAsync<EnumMap<TileSymmetry>>(import.Output<EnumMap<TileSymmetry>>("symmetry0"));
+        Assert.Equal(TileSymmetry.Mirror, sym0!.Data[0]);
+
+        var scale0 = await evaluator.PullAsync<EnumMap<TileScale>>(import.Output<EnumMap<TileScale>>("scale0"));
+        Assert.Equal(TileScale.Quarter, scale0!.Data[0]);
+
+        var uv2 = await evaluator.PullAsync<EnumMap<UVMode>>(import.Output<EnumMap<UVMode>>("uvMode2"));
+        Assert.Equal(UVMode.WallLock, uv2!.Data[3]);
+
+        var scale2 = await evaluator.PullAsync<EnumMap<TileScale>>(import.Output<EnumMap<TileScale>>("scale2"));
+        Assert.Equal(TileScale.One, scale2!.Data[3]);
+    }
+
+    [Fact]
+    public async Task Import_BelowV6_LayerConfigIsNull()
+    {
+        var file = FindTestFile("TERR 5", "hotshot.ter");
+        var (graph, import) = MakeImportGraph(file);
+        var evaluator = new GraphEvaluator(graph);
+
+        Assert.Null(await evaluator.PullAsync<EnumMap<UVMode>>(import.Output<EnumMap<UVMode>>("uvMode0")));
+        Assert.Null(await evaluator.PullAsync<EnumMap<TileSymmetry>>(import.Output<EnumMap<TileSymmetry>>("symmetry0")));
+        Assert.Null(await evaluator.PullAsync<EnumMap<TileScale>>(import.Output<EnumMap<TileScale>>("scale0")));
+    }
+
+    [Fact]
+    public async Task Export_V6_RoundTrip_PreservesFlagsAndLayerConfig()
+    {
+        var source = MakeV6File(Path.Combine(_tempDir, "v6-src.ter"));
+        var outPath = Path.Combine(_tempDir, "v6-out.ter");
+
+        var graph = new Graph();
+        var registry = StandardNodes.Create();
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
+        import.SetValue("path", source);
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
+        export.SetValue("path", outPath);
+        export.SetValue("version", 6);
+
+        graph.Connect(import.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
+        for (int layer = 0; layer < 4; layer++)
+        {
+            graph.Connect(import.Output<UInt4[,]>("layer" + layer), export.Input<UInt4[,]>("layer" + layer));
+            graph.Connect(import.Output<EnumMap<UVMode>>("uvMode" + layer), export.Input<EnumMap<UVMode>>("uvMode" + layer));
+            graph.Connect(import.Output<EnumMap<TileSymmetry>>("symmetry" + layer), export.Input<EnumMap<TileSymmetry>>("symmetry" + layer));
+            graph.Connect(import.Output<EnumMap<TileScale>>("scale" + layer), export.Input<EnumMap<TileScale>>("scale" + layer));
+        }
+        graph.Connect(import.Output<bool[,]>("cliff"), export.Input<bool[,]>("cliff"));
+        graph.Connect(import.Output<bool[,]>("water"), export.Input<bool[,]>("water"));
+
+        var written = await new GraphEvaluator(graph).PullAsync<string>(export.Output<string>("file"));
+        Assert.Equal(outPath, written);
+
+        var a = (BZCCTerFile)TerFileBase.Read(source);
+        var b = (BZCCTerFile)TerFileBase.Read(outPath);
+        AssertGridsEqual(a.Cell, b.Cell);
+        for (int layer = 0; layer < 4; layer++)
+            AssertGridsEqual(a.LayerConfig[layer], b.LayerConfig[layer]);
+        for (int y = 0; y < a.Info.GetLength(0); y++)
+            for (int x = 0; x < a.Info.GetLength(1); x++)
+                Assert.Equal(a.Info[y, x] & 0xFFFF, b.Info[y, x] & 0xFFFF);
+    }
+
+    [Fact]
+    public async Task Export_LayerConfig_BelowVersion6_Throws()
+    {
+        var source = MakeV6File(Path.Combine(_tempDir, "v6-src.ter"));
+        var outPath = Path.Combine(_tempDir, "v5-out.ter");
+
+        var graph = new Graph();
+        var registry = StandardNodes.Create();
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
+        import.SetValue("path", source);
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
+        export.SetValue("path", outPath);
+        export.SetValue("version", 5);
+        graph.Connect(import.Output<float[,]>("height32"), export.Input<float[,]>("height32"));
+        graph.Connect(import.Output<EnumMap<UVMode>>("uvMode0"), export.Input<EnumMap<UVMode>>("uvMode0"));
+
+        var ex = await Record.ExceptionAsync(async () => await
+            new GraphEvaluator(graph).PullAsync<string>(export.Output<string>("file")));
+        Assert.IsType<NodeConfigurationException>(ex);
+        Assert.False(File.Exists(outPath));
+    }
+
+    [Fact]
+    public async Task Export_CellFlags_Version0_Throws()
+    {
+        var file = FindTestFile("TERR 3", "river.ter");
+        var outPath = Path.Combine(_tempDir, "v0-out.ter");
+
+        var graph = new Graph();
+        var registry = StandardNodes.Create();
+        var import = graph.AddNode(registry["battlezone.ter.import"].Create());
+        import.SetValue("path", file);
+        var export = graph.AddNode(registry["battlezone.ter.export"].Create());
+        export.SetValue("path", outPath);
+        export.SetValue("version", 0);
+        graph.Connect(import.Output<Int16[,]>("height16"), export.Input<Int16[,]>("height16"));
+        graph.Connect(import.Output<bool[,]>("water"), export.Input<bool[,]>("water"));
 
         var ex = await Record.ExceptionAsync(async () => await
             new GraphEvaluator(graph).PullAsync<string>(export.Output<string>("file")));

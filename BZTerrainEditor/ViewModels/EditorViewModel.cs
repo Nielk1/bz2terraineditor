@@ -148,11 +148,14 @@ public class EditorViewModel : INotifyPropertyChanged
         if (dlg.ShowDialog() != true) return;
         try
         {
-            var graph = WorkflowSerializer.Load(dlg.FileName, _registry);
+            var issues = new List<string>();
+            var graph = WorkflowSerializer.Load(dlg.FileName, _registry, issues.Add);
             SetGraph(graph);
             _filePath = dlg.FileName;
             OnPropertyChanged(nameof(FilePath));
-            Status = $"Opened {Path.GetFileName(dlg.FileName)} ({graph.Nodes.Count} node(s)).";
+            Status = issues.Count == 0
+                ? $"Opened {Path.GetFileName(dlg.FileName)} ({graph.Nodes.Count} node(s))."
+                : $"Opened {Path.GetFileName(dlg.FileName)} with {issues.Count} skipped item(s): {string.Join(" ", issues)}";
         }
         catch (Exception ex)
         {

@@ -85,14 +85,14 @@ public sealed record AlphaMap8
     }
 }
 
-/// <summary>Flattened per-vertex enum map (row-major, one element per pixel).</summary>
-public sealed record FlagsMap<TEnum> where TEnum : unmanaged, Enum
+/// <summary>Flattened per-element enum map (row-major, one element per pixel or cluster).</summary>
+public sealed record EnumMap<TEnum> where TEnum : unmanaged, Enum
 {
     public int W { get; }
     public int H { get; }
     public TEnum[] Data { get; }
 
-    public FlagsMap(int w, int h, TEnum[] data)
+    public EnumMap(int w, int h, TEnum[] data)
     {
         W = w;
         H = h;

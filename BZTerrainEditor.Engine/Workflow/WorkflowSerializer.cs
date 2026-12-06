@@ -98,7 +98,13 @@ public static class WorkflowSerializer
         return JsonSerializer.Serialize(doc, Options);
     }
 
-    public static Graph Deserialize(string json, NodeRegistry registry)
+    /// <summary>
+    /// Rebuilds a graph from serialized JSON. Structural problems (an unknown node type, a missing
+    /// node id, or a connection to a port that no longer exists) are reported to
+    /// <paramref name="reportError"/> and skipped, so a workflow saved against an older node set
+    /// still opens when a node's plugs have since changed.
+    /// </summary>
+    public static Graph Deserialize(string json, NodeRegistry registry, Action<string>? reportError = null)
     {
         if (json is null) throw new ArgumentNullException(nameof(json));
         if (registry is null) throw new ArgumentNullException(nameof(registry));
@@ -124,10 +130,20 @@ public static class WorkflowSerializer
             });
         }
 
+        void Report(string message) => reportError?.Invoke(message);
+
         foreach (var nodeDoc in doc.Nodes)
         {
             if (string.IsNullOrWhiteSpace(nodeDoc.Id))
-                throw new InvalidWorkflowException("A node is missing its id.");
+            {
+                Report("A node is missing its id; it was skipped.");
+                continue;
+            }
+            if (!registry.Contains(nodeDoc.Type))
+            {
+                Report($"Node '{nodeDoc.Id}' has unknown type '{nodeDoc.Type}'; it was skipped.");
+                continue;
+            }
             var node = registry.Get(nodeDoc.Type).Create();
             node.Id = nodeDoc.Id;
             node.Position = new PointF(nodeDoc.X, nodeDoc.Y);
@@ -147,9 +163,15 @@ public static class WorkflowSerializer
         foreach (var connectionDoc in doc.Connections)
         {
             if (!TryResolveEndpoint(connectionDoc.From, graph, out var source, expectInput: false))
-                throw new InvalidWorkflowException($"Unknown connection source '{connectionDoc.From}'.");
+            {
+                Report($"Connection source '{connectionDoc.From}' was not found; the connection was skipped.");
+                continue;
+            }
             if (!TryResolveEndpoint(connectionDoc.To, graph, out var target, expectInput: true))
-                throw new InvalidWorkflowException($"Unknown connection target '{connectionDoc.To}'.");
+            {
+                Report($"Connection target '{connectionDoc.To}' was not found; the connection was skipped.");
+                continue;
+            }
             graph.Connect((OutputPort)source, (InputPort)target);
         }
 
@@ -159,7 +181,7 @@ public static class WorkflowSerializer
 
     public static void Save(Graph graph, string path) => File.WriteAllText(path, Serialize(graph));
 
-    public static Graph Load(string path, NodeRegistry registry) => Deserialize(File.ReadAllText(path), registry);
+    public static Graph Load(string path, NodeRegistry registry, Action<string>? reportError = null) => Deserialize(File.ReadAllText(path), registry, reportError);
 
     private static bool TryResolveEndpoint(string? endpoint, Graph graph, out Port port, bool expectInput)
     {

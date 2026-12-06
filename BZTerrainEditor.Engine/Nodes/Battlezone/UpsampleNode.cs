@@ -98,7 +98,7 @@ public sealed class UpsampleNodeType : NodeType
         new PortSpec("height16", typeof(Int16[,]), "BZ2 vertex heights (Int16[,])."),
         new PortSpec("height32", typeof(float[,]), "Float vertex heights (alternative to 'height16')."),
         new PortSpec("mode", typeof(TerrainMath.UpsampleMode), TerrainMath.UpsampleMode.Smooth, new EnumEditor(), "The game's upsample mode: Smooth (default) or Tesselate."),
-        new PortSpec("srcClusterSize", typeof(int), 4, new NumberEditor(), "Source cluster size in vertices: 4 (BZ2) or 8 (legacy)."),
+        new PortSpec("srcClusterSize", typeof(int), 16, new NumberEditor(), "Source cluster size in vertices: 4 (BZ2) or 16 (BZCC)."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs { get; } = new[]

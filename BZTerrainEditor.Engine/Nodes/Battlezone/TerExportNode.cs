@@ -35,17 +35,55 @@ public sealed class TerExportNode : Node
             throw new NodeConfigurationException(this, $"Grid {cols}x{rows} is smaller than one {clusterSize}x{clusterSize} cluster.");
 
         var hasNormal = ctx.TryGetInput<byte[,]>("normal", out var normal);
-        var hasInfo = ctx.TryGetInput<UInt32[,]>("info", out var info);
         var hasColor = ctx.TryGetInput<ColorMapRgb24>("color", out var color);
         var hasAlpha1 = ctx.TryGetInput<AlphaMap8>("alpha1", out var alpha1);
         var hasAlpha2 = ctx.TryGetInput<AlphaMap8>("alpha2", out var alpha2);
         var hasAlpha3 = ctx.TryGetInput<AlphaMap8>("alpha3", out var alpha3);
-        var hasCell = ctx.TryGetInput<FlagsMap<CellType>>("cell", out var cell);
+        var tileLayers = new UInt4[,]?[TerFileBase.TILE_LAYERS];
+        var uvModes = new EnumMap<UVMode>?[TerFileBase.TILE_LAYERS];
+        var symmetries = new EnumMap<TileSymmetry>?[TerFileBase.TILE_LAYERS];
+        var scales = new EnumMap<TileScale>?[TerFileBase.TILE_LAYERS];
+        for (int layer = 0; layer < TerFileBase.TILE_LAYERS; layer++)
+        {
+            ctx.TryGetInput<UInt4[,]>($"layer{layer}", out tileLayers[layer]);
+            ctx.TryGetInput<EnumMap<UVMode>>($"uvMode{layer}", out uvModes[layer]);
+            ctx.TryGetInput<EnumMap<TileSymmetry>>($"symmetry{layer}", out symmetries[layer]);
+            ctx.TryGetInput<EnumMap<TileScale>>($"scale{layer}", out scales[layer]);
+        }
+        var hasCliff = ctx.TryGetInput<bool[,]>("cliff", out var cliff);
+        var hasWater = ctx.TryGetInput<bool[,]>("water", out var water);
+        var hasBuilding = ctx.TryGetInput<bool[,]>("building", out var building);
+        var hasLava = ctx.TryGetInput<bool[,]>("lava", out var lava);
+        var hasSloped = ctx.TryGetInput<bool[,]>("sloped", out var sloped);
+
+        if ((uvModes.Any(m => m is not null) || symmetries.Any(m => m is not null) || scales.Any(m => m is not null)) && version < 6)
+            throw new NodeConfigurationException(this, "The uvMode/symmetry/scale inputs require version 6: LayerConfig is stored only in TER v6 files.");
+        if ((hasCliff || hasWater || hasBuilding || hasLava || hasSloped) && version == 0)
+            throw new NodeConfigurationException(this, "Version 0 files store no cell data: remove the cell flag inputs.");
 
         if (hasNormal && (normal!.GetLength(0) != rows || normal.GetLength(1) != cols))
             throw new NodeConfigurationException(this, $"'normal' grid {normal.GetLength(1)}x{normal.GetLength(0)} does not match the height grid {cols}x{rows}.");
-        if (hasInfo && (info!.GetLength(0) != tileRows || info.GetLength(1) != tileCols))
-            throw new NodeConfigurationException(this, $"'info' grid is {info.GetLength(1)}x{info.GetLength(0)} clusters, but version {version} expects {tileCols}x{tileRows} (cluster size {clusterSize}). Resample the cluster map first.");
+        for (int layer = 0; layer < TerFileBase.TILE_LAYERS; layer++)
+        {
+            if (tileLayers[layer] is { } tile && (tile.GetLength(0) != tileRows || tile.GetLength(1) != tileCols))
+                throw new NodeConfigurationException(this, $"'layer{layer}' is {tile.GetLength(1)}x{tile.GetLength(0)} clusters, but version {version} expects {tileCols}x{tileRows} (cluster size {clusterSize}). Resample the cluster map first.");
+            if (uvModes[layer] is { } uv && (uv.W != tileCols || uv.H != tileRows))
+                throw new NodeConfigurationException(this, $"'uvMode{layer}' is {uv.W}x{uv.H} clusters, but version {version} expects {tileCols}x{tileRows}.");
+            if (symmetries[layer] is { } sym && (sym.W != tileCols || sym.H != tileRows))
+                throw new NodeConfigurationException(this, $"'symmetry{layer}' is {sym.W}x{sym.H} clusters, but version {version} expects {tileCols}x{tileRows}.");
+            if (scales[layer] is { } sc && (sc.W != tileCols || sc.H != tileRows))
+                throw new NodeConfigurationException(this, $"'scale{layer}' is {sc.W}x{sc.H} clusters, but version {version} expects {tileCols}x{tileRows}.");
+        }
+        if (cliff is { } cliffGrid && (cliffGrid.GetLength(0) != rows || cliffGrid.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'cliff' grid {cliffGrid.GetLength(1)}x{cliffGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
+        if (water is { } waterGrid && (waterGrid.GetLength(0) != rows || waterGrid.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'water' grid {waterGrid.GetLength(1)}x{waterGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
+        if (building is { } buildingGrid && (buildingGrid.GetLength(0) != rows || buildingGrid.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'building' grid {buildingGrid.GetLength(1)}x{buildingGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
+        if (lava is { } lavaGrid && (lavaGrid.GetLength(0) != rows || lavaGrid.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'lava' grid {lavaGrid.GetLength(1)}x{lavaGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
+        if (sloped is { } slopedGrid && (slopedGrid.GetLength(0) != rows || slopedGrid.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'sloped' grid {slopedGrid.GetLength(1)}x{slopedGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
         if (hasColor && (color!.W != cols || color.H != rows))
             throw new NodeConfigurationException(this, $"'color' map {color.W}x{color.H} does not match the height grid {cols}x{rows}.");
         if (hasAlpha1 && (alpha1!.W != cols || alpha1.H != rows))
@@ -54,8 +92,6 @@ public sealed class TerExportNode : Node
             throw new NodeConfigurationException(this, $"'alpha2' map {alpha2.W}x{alpha2.H} does not match the height grid {cols}x{rows}.");
         if (hasAlpha3 && (alpha3!.W != cols || alpha3.H != rows))
             throw new NodeConfigurationException(this, $"'alpha3' map {alpha3.W}x{alpha3.H} does not match the height grid {cols}x{rows}.");
-        if (hasCell && (cell!.W != cols || cell.H != rows))
-            throw new NodeConfigurationException(this, $"'cell' map {cell.W}x{cell.H} does not match the height grid {cols}x{rows}.");
 
         TerFileBase ter = isBz2
             ? new BZ2TerFile((uint)version, 0, 0, (short)cols, (short)rows)
@@ -73,12 +109,18 @@ public sealed class TerExportNode : Node
             {
                 Copy(h32!, bzcc.HeightMap);
             }
-            if (hasInfo)
-            {
-                for (int y = 0; y < tileRows; y++)
-                    for (int x = 0; x < tileCols; x++)
-                        ter.Info[y, x] = info![y, x];
-            }
+            // Tile indices -> per-cluster info words (v0-2 stores them as nibbles in the legacy
+            // tile block; v3+ writes the word). Visibility/owner/build bits are left zero.
+            for (int y = 0; y < tileRows; y++)
+                for (int x = 0; x < tileCols; x++)
+                {
+                    uint word = 0;
+                    if (tileLayers[0] is { } t0) word |= (uint)t0[y, x];
+                    if (tileLayers[1] is { } t1) word |= (uint)t1[y, x] << 4;
+                    if (tileLayers[2] is { } t2) word |= (uint)t2[y, x] << 8;
+                    if (tileLayers[3] is { } t3) word |= (uint)t3[y, x] << 12;
+                    ter.Info[y, x] = word;
+                }
             if (hasColor)
             {
                 int i = 0;
@@ -97,12 +139,36 @@ public sealed class TerExportNode : Node
             if (hasAlpha1) UnpackAlpha(alpha1!, ter.Alpha[0]);
             if (hasAlpha2) UnpackAlpha(alpha2!, ter.Alpha[1]);
             if (hasAlpha3) UnpackAlpha(alpha3!, ter.Alpha[2]);
-            if (hasCell)
+            // Cell flags -> per-vertex CellType byte (OR of the provided flag maps).
+            if (hasCliff || hasWater || hasBuilding || hasLava || hasSloped)
             {
-                int i = 0;
                 for (int y = 0; y < rows; y++)
                     for (int x = 0; x < cols; x++)
-                        ter.Cell[y, x] = cell!.Data[i++];
+                    {
+                        byte cellValue = 0;
+                        if (hasCliff && cliff![y, x]) cellValue |= (byte)CellType.Cliff;
+                        if (hasWater && water![y, x]) cellValue |= (byte)CellType.Water;
+                        if (hasBuilding && building![y, x]) cellValue |= (byte)CellType.Building;
+                        if (hasLava && lava![y, x]) cellValue |= (byte)CellType.Lava;
+                        if (hasSloped && sloped![y, x]) cellValue |= (byte)CellType.Sloped;
+                        ter.Cell[y, x] = (CellType)cellValue;
+                    }
+            }
+
+            // Layer config (v6) -> per-cluster MMRRRTTT byte decoded from the enum maps.
+            for (int layer = 0; layer < TerFileBase.TILE_LAYERS; layer++)
+            {
+                if (uvModes[layer] is null && symmetries[layer] is null && scales[layer] is null)
+                    continue;
+                for (int y = 0; y < tileRows; y++)
+                    for (int x = 0; x < tileCols; x++)
+                    {
+                        byte config = 0;
+                        if (uvModes[layer] is { } uv) config |= (byte)((byte)uv.Data[y * uv.W + x] << 6);
+                        if (symmetries[layer] is { } sym) config |= (byte)((byte)sym.Data[y * sym.W + x] << 3);
+                        if (scales[layer] is { } sc) config |= (byte)sc.Data[y * sc.W + x];
+                        ter.LayerConfig[layer][y, x] = config;
+                    }
             }
             var dir = Path.GetDirectoryName(Path.GetFullPath(path!));
             if (!string.IsNullOrEmpty(dir))
@@ -150,12 +216,31 @@ public sealed class TerExportNodeType : NodeType
         new PortSpec("height16", typeof(Int16[,]), "BZ2 vertex heights (required for BZ2 output)."),
         new PortSpec("height32", typeof(float[,]), "BZCC vertex heights (required for BZCC output)."),
         new PortSpec("normal", typeof(byte[,]), "BZ2 vertex normals (optional)."),
-        new PortSpec("info", typeof(UInt32[,]), "Per-cluster info words (cluster space of the target)."),
+        new PortSpec("layer0", typeof(UInt4[,]), "Tile indices for layer 0 (cluster space, optional)."),
+        new PortSpec("layer1", typeof(UInt4[,]), "Tile indices for layer 1 (cluster space, optional)."),
+        new PortSpec("layer2", typeof(UInt4[,]), "Tile indices for layer 2 (cluster space, optional)."),
+        new PortSpec("layer3", typeof(UInt4[,]), "Tile indices for layer 3 (cluster space, optional)."),
         new PortSpec("color", typeof(ColorMapRgb24), "Vertex colors (optional)."),
         new PortSpec("alpha1", typeof(AlphaMap8), "Alpha of tile layer 1 (optional)."),
         new PortSpec("alpha2", typeof(AlphaMap8), "Alpha of tile layer 2 (optional)."),
         new PortSpec("alpha3", typeof(AlphaMap8), "Alpha of tile layer 3 (optional)."),
-        new PortSpec("cell", typeof(FlagsMap<CellType>), "Per-vertex cell flags (optional)."),
+        new PortSpec("cliff", typeof(bool[,]), "Cells flagged as cliff (optional)."),
+        new PortSpec("water", typeof(bool[,]), "Cells flagged as water (optional)."),
+        new PortSpec("building", typeof(bool[,]), "Cells flagged as building (optional)."),
+        new PortSpec("lava", typeof(bool[,]), "Cells flagged as lava (optional)."),
+        new PortSpec("sloped", typeof(bool[,]), "Cells flagged as sloped (optional)."),
+        new PortSpec("uvMode0", typeof(EnumMap<UVMode>), "UV mode of layer 0 (v6 only; cluster space)."),
+        new PortSpec("uvMode1", typeof(EnumMap<UVMode>), "UV mode of layer 1 (v6 only; cluster space)."),
+        new PortSpec("uvMode2", typeof(EnumMap<UVMode>), "UV mode of layer 2 (v6 only; cluster space)."),
+        new PortSpec("uvMode3", typeof(EnumMap<UVMode>), "UV mode of layer 3 (v6 only; cluster space)."),
+        new PortSpec("symmetry0", typeof(EnumMap<TileSymmetry>), "Orientation of layer 0 (v6 only; cluster space)."),
+        new PortSpec("symmetry1", typeof(EnumMap<TileSymmetry>), "Orientation of layer 1 (v6 only; cluster space)."),
+        new PortSpec("symmetry2", typeof(EnumMap<TileSymmetry>), "Orientation of layer 2 (v6 only; cluster space)."),
+        new PortSpec("symmetry3", typeof(EnumMap<TileSymmetry>), "Orientation of layer 3 (v6 only; cluster space)."),
+        new PortSpec("scale0", typeof(EnumMap<TileScale>), "Tiling scale of layer 0 (v6 only; cluster space)."),
+        new PortSpec("scale1", typeof(EnumMap<TileScale>), "Tiling scale of layer 1 (v6 only; cluster space)."),
+        new PortSpec("scale2", typeof(EnumMap<TileScale>), "Tiling scale of layer 2 (v6 only; cluster space)."),
+        new PortSpec("scale3", typeof(EnumMap<TileScale>), "Tiling scale of layer 3 (v6 only; cluster space)."),
         new PortSpec("path", typeof(string), null, new FilePathEditor { IsSave = true, Filter = "TER files (*.ter)|*.ter|All files (*.*)|*.*" }, "Output .TER file path."),
         new PortSpec("version", typeof(int), 3, new NumberEditor(), "TER version: 0-3 = BZ2, 4-6 = BZCC."),
     };

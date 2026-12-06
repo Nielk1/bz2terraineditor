@@ -40,8 +40,9 @@ public sealed class TerImportNode : Node
         return new ValueTask<IReadOnlyDictionary<string, object?>>(task);
     }
 
-    private static IReadOnlyDictionary<string, object?> BuildOutputs(TerFileBase ter) =>
-        new Dictionary<string, object?>(StringComparer.Ordinal)
+    private static IReadOnlyDictionary<string, object?> BuildOutputs(TerFileBase ter)
+    {
+        var outputs = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["height16"] = ter is BZ2TerFile bz2 ? bz2.HeightMap : null,
             ["height32"] = ter is BZCCTerFile bzcc ? bzcc.HeightMap : null,
@@ -50,13 +51,28 @@ public sealed class TerImportNode : Node
             ["layer1"] = ToUInt4Map(ter.GetTextureLayerMap(1)),
             ["layer2"] = ToUInt4Map(ter.GetTextureLayerMap(2)),
             ["layer3"] = ToUInt4Map(ter.GetTextureLayerMap(3)),
-            ["info"] = ter.Info,
             ["color"] = ToColorMap(ter.ColorMap),
             ["alpha1"] = ToAlphaMap(ter.Alpha[0]),
             ["alpha2"] = ToAlphaMap(ter.Alpha[1]),
             ["alpha3"] = ToAlphaMap(ter.Alpha[2]),
-            ["cell"] = ToFlagsMap(ter.Cell),
+            ["cliff"] = ToFlagMap(ter.Cell, CellType.Cliff),
+            ["water"] = ToFlagMap(ter.Cell, CellType.Water),
+            ["building"] = ToFlagMap(ter.Cell, CellType.Building),
+            ["lava"] = ToFlagMap(ter.Cell, CellType.Lava),
+            ["sloped"] = ToFlagMap(ter.Cell, CellType.Sloped),
         };
+        // Per-layer tile transforms (UV mode, orientation, scale) exist only in TER v6; null
+        // otherwise, so Coalesce/IsNull workflows keep working on v0-5 files.
+        bool haveLayerConfig = ter.Version >= 6;
+        for (int layer = 0; layer < TerFileBase.TILE_LAYERS; layer++)
+        {
+            var config = haveLayerConfig ? ter.LayerConfig[layer] : null;
+            outputs[$"uvMode{layer}"] = config is null ? null : ToEnumMap(config, b => (UVMode)((b >> 6) & 0x3));
+            outputs[$"symmetry{layer}"] = config is null ? null : ToEnumMap(config, b => (TileSymmetry)((b >> 3) & 0x7));
+            outputs[$"scale{layer}"] = config is null ? null : ToEnumMap(config, b => (TileScale)(b & 0x7));
+        }
+        return outputs;
+    }
 
     // ---- map converters (moved from the old editor's BattlezoneTerNode) ----
 
@@ -100,16 +116,27 @@ public sealed class TerImportNode : Node
         return new AlphaMap8(w, h, a);
     }
 
-    public static FlagsMap<TEnum>? ToFlagsMap<TEnum>(TEnum[,]? source) where TEnum : unmanaged, Enum
+    /// <summary>Unpacks one bit of the per-vertex <see cref="CellType"/> into a per-vertex boolean map.</summary>
+    public static bool[,] ToFlagMap(CellType[,] source, CellType flag)
     {
-        if (source is null) return null;
         int h = source.GetLength(0), w = source.GetLength(1);
-        var data = new TEnum[w * h];
+        var map = new bool[h, w];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                map[y, x] = source[y, x].HasFlag(flag);
+        return map;
+    }
+
+    /// <summary>Decodes one field of the per-cluster LayerConfig byte into a per-cluster enum map.</summary>
+    public static EnumMap<T> ToEnumMap<T>(byte[,] source, Func<byte, T> decode) where T : unmanaged, Enum
+    {
+        int h = source.GetLength(0), w = source.GetLength(1);
+        var data = new T[w * h];
         int i = 0;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
-                data[i++] = source[y, x];
-        return new FlagsMap<TEnum>(w, h, data);
+                data[i++] = decode(source[y, x]);
+        return new EnumMap<T>(w, h, data);
     }
 }
 
@@ -136,12 +163,27 @@ public sealed class TerImportNodeType : NodeType
         new PortSpec("layer1", typeof(UInt4[,]), "Texture index map, layer 1 (cluster space)."),
         new PortSpec("layer2", typeof(UInt4[,]), "Texture index map, layer 2 (cluster space)."),
         new PortSpec("layer3", typeof(UInt4[,]), "Texture index map, layer 3 (cluster space)."),
-        new PortSpec("info", typeof(UInt32[,]), "Raw per-cluster info words (cluster space)."),
         new PortSpec("color", typeof(ColorMapRgb24), "Vertex colors."),
         new PortSpec("alpha1", typeof(AlphaMap8), "Alpha of tile layer 1."),
         new PortSpec("alpha2", typeof(AlphaMap8), "Alpha of tile layer 2."),
         new PortSpec("alpha3", typeof(AlphaMap8), "Alpha of tile layer 3."),
-        new PortSpec("cell", typeof(FlagsMap<CellType>), "Per-vertex cell flags (flat/cliff/water/...)."),
+        new PortSpec("cliff", typeof(bool[,]), "Cells flagged as cliff (vertex space)."),
+        new PortSpec("water", typeof(bool[,]), "Cells flagged as water (vertex space)."),
+        new PortSpec("building", typeof(bool[,]), "Cells flagged as building (vertex space)."),
+        new PortSpec("lava", typeof(bool[,]), "Cells flagged as lava (vertex space)."),
+        new PortSpec("sloped", typeof(bool[,]), "Cells flagged as sloped (vertex space)."),
+        new PortSpec("uvMode0", typeof(EnumMap<UVMode>), "UV mode of layer 0 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode1", typeof(EnumMap<UVMode>), "UV mode of layer 1 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode2", typeof(EnumMap<UVMode>), "UV mode of layer 2 per cluster (v6 only; null otherwise)."),
+        new PortSpec("uvMode3", typeof(EnumMap<UVMode>), "UV mode of layer 3 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry0", typeof(EnumMap<TileSymmetry>), "Orientation of layer 0 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry1", typeof(EnumMap<TileSymmetry>), "Orientation of layer 1 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry2", typeof(EnumMap<TileSymmetry>), "Orientation of layer 2 per cluster (v6 only; null otherwise)."),
+        new PortSpec("symmetry3", typeof(EnumMap<TileSymmetry>), "Orientation of layer 3 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale0", typeof(EnumMap<TileScale>), "Tiling scale of layer 0 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale1", typeof(EnumMap<TileScale>), "Tiling scale of layer 1 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale2", typeof(EnumMap<TileScale>), "Tiling scale of layer 2 per cluster (v6 only; null otherwise)."),
+        new PortSpec("scale3", typeof(EnumMap<TileScale>), "Tiling scale of layer 3 per cluster (v6 only; null otherwise)."),
     };
 
     public override Node Create() => new TerImportNode(this);

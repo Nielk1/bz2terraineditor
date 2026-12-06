@@ -88,10 +88,16 @@ public class WorkflowTests
     }
 
     [Fact]
-    public void Deserialize_UnknownNodeType_Throws()
+    public void Deserialize_UnknownNodeType_SkipsAndReports()
     {
-        const string json = """{ "Format": "bzter.workflow/1", "Nodes": [ { "Id": "n1", "Type": "no.such.type" } ] }""";
-        Assert.Throws<UnknownNodeTypeException>(() => WorkflowSerializer.Deserialize(json, StandardNodes.Create()));
+        const string json = """{ "Format": "bzter.workflow/1", "Nodes": [ { "Id": "n1", "Type": "value.int" }, { "Id": "n2", "Type": "no.such.type" } ] }""";
+        var reported = new List<string>();
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create(), reported.Add);
+
+        Assert.Single(restored.Nodes);
+        Assert.Contains("n1", restored.Nodes.Single().Id);
+        Assert.Single(reported);
+        Assert.Contains("no.such.type", reported[0]);
     }
 
     [Fact]
@@ -102,10 +108,16 @@ public class WorkflowTests
     }
 
     [Fact]
-    public void Deserialize_BadConnection_Throws()
+    public void Deserialize_BadConnection_SkipsAndReports()
     {
-        const string json = """{ "Format": "bzter.workflow/1", "Nodes": [ { "Id": "n1", "Type": "value.int" } ], "Connections": [ { "From": "n1.value", "To": "n2.in" } ] }""";
-        Assert.Throws<InvalidWorkflowException>(() => WorkflowSerializer.Deserialize(json, StandardNodes.Create()));
+        const string json = """{ "Format": "bzter.workflow/1", "Nodes": [ { "Id": "n1", "Type": "value.int" }, { "Id": "n2", "Type": "value.int" } ], "Connections": [ { "From": "n1.value", "To": "n2.in" } ] }""";
+        var reported = new List<string>();
+        var restored = WorkflowSerializer.Deserialize(json, StandardNodes.Create(), reported.Add);
+
+        Assert.Equal(2, restored.Nodes.Count);
+        Assert.Empty(restored.Connections);
+        Assert.Single(reported);
+        Assert.Contains("n2.in", reported[0]);
     }
 
     [Fact]
