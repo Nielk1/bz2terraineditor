@@ -45,3 +45,21 @@ public sealed class ValueNodeType<T> : NodeType
 
     public override Node Create() => new ValueNode(this);
 }
+
+/// <summary>
+/// A type-triggered factory (see <see cref="NodeFactoryAttribute"/>): every enum type that shows up
+/// on a registered node's ports automatically gets a matching value node, so a node that uses a new
+/// enum (built-in or from a plugin) drags its value node along for the ride. An explicit
+/// registration under the same id (e.g. the built-in <c>value.previewcolormode</c>) always wins.
+/// </summary>
+public static class ValueNodeFactories
+{
+    [NodeFactory]
+    public static void RegisterEnumValueNode(NodeRegistry registry, Type type)
+    {
+        if (!type.IsEnum) return;
+        var id = $"value.{type.Name.ToLowerInvariant()}";
+        if (registry.Contains(id)) return;
+        registry.Register((NodeType)Activator.CreateInstance(typeof(ValueNodeType<>).MakeGenericType(type), id)!);
+    }
+}

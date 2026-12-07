@@ -36,8 +36,10 @@ public class NodeDiscoveryTests
     public void StandardNodes_ContainsDiscoveredTypesPlusFamilies()
     {
         var registry = StandardNodes.Create();
-        // 19 discovered + 6 values + 8 extents + 6 rasterize + 8 casts.
-        Assert.Equal(19 + 6 + 8 + 6 + 8, registry.Count);
+        // 19 discovered + 6 values + 8 extents + 6 rasterize + 8 casts
+        // + 5 value nodes auto-created by the [NodeFactory] enum factory (ImageFormat, UVMode,
+        // TileSymmetry, TileScale and UpsampleMode appear on built-in node ports).
+        Assert.Equal(19 + 6 + 8 + 6 + 8 + 5, registry.Count);
     }
 
     [Fact]

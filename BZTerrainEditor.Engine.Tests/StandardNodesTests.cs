@@ -13,6 +13,7 @@ public class StandardNodesTests
         var expected = new List<string>
         {
             "value.string", "value.int", "value.float", "value.double", "value.bool", "value.previewcolormode",
+            "value.imageformat", "value.upsamplemode", "value.uvmode", "value.tilesymmetry", "value.tilescale",
             "battlezone.ter.import", "battlezone.ter.export", "battlezone.upsample",
             "battlezone.ter.normal.decode", "battlezone.ter.normal.encode", "battlezone.ter.normal.generate",
             "null.isnull", "null.coalesce",

@@ -76,6 +76,10 @@ public static class StandardNodes
         foreach (var to in ScalarElementTypes)
             registry.Register(CastNodeTypes.For(to));
 
+        // Type-triggered factories: node types that use data types on their ports can trigger the
+        // creation of companion nodes (e.g. an enum gets a value node), iterating to a fixed point.
+        NodeFactories.Apply(registry, assemblies);
+
         return registry;
     }
 }
