@@ -36,8 +36,8 @@ public class NodeDiscoveryTests
     public void StandardNodes_ContainsDiscoveredTypesPlusFamilies()
     {
         var registry = StandardNodes.Create();
-        // 19 discovered + 6 values + 8 extents + 6 rasterize + 56 casts.
-        Assert.Equal(19 + 6 + 8 + 6 + 56, registry.Count);
+        // 19 discovered + 6 values + 8 extents + 6 rasterize + 8 casts.
+        Assert.Equal(19 + 6 + 8 + 6 + 8, registry.Count);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class NodeDiscoveryTests
         Assert.Equal("Rasterize", registry["rasterize.int16"].Group);
         Assert.Equal("Image", registry["image.preview"].Group);
         Assert.Equal("Color", registry["color.split.rgb24"].Group);
-        Assert.Equal("Cast", registry["cast.uint8.float32"].Group);
+        Assert.Equal("Cast", registry["cast.float32"].Group);
     }
 
     [Fact]

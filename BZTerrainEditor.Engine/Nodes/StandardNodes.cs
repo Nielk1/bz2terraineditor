@@ -72,11 +72,9 @@ public static class StandardNodes
         foreach (var element in RasterElementTypes)
             registry.Register(RasterizeNodeTypes.For(element));
 
-        // Casts between every pair of scalar element types (scalars and arrays of any rank).
-        foreach (var from in ScalarElementTypes)
-            foreach (var to in ScalarElementTypes)
-                if (from != to)
-                    registry.Register(CastNodeTypes.For(from, to));
+        // Casts: one "To X" node per scalar element type (Any in; X — or an X array — out).
+        foreach (var to in ScalarElementTypes)
+            registry.Register(CastNodeTypes.For(to));
 
         return registry;
     }

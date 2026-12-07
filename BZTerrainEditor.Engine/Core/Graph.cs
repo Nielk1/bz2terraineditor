@@ -152,10 +152,18 @@ public sealed class Graph
     /// <summary>
     /// Whether a value produced by <paramref name="source"/> can feed <paramref name="target"/>:
     /// identical types, or one side is Any (the concrete type is then checked when the value is
-    /// consumed, at evaluation time).
+    /// consumed, at evaluation time). A scalar element type also matches an array of that element
+    /// (and vice versa): a "To X" cast declares X but yields an X array when it is given one.
     /// </summary>
     internal static bool PortTypesCompatible(Port source, Port target)
-        => source.IsAny || target.IsAny || source.DataType == target.DataType;
+    {
+        if (source.IsAny || target.IsAny)
+            return true;
+        if (source.DataType == target.DataType)
+            return true;
+        return source.DataType == target.DataType.GetElementType()
+            || target.DataType == source.DataType.GetElementType();
+    }
 
     /// <summary>Validates the whole graph (connection types and acyclicity), throwing on the first problem.</summary>
     public void Validate()

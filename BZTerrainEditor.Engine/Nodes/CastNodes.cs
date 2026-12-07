@@ -70,17 +70,17 @@ internal static class CastConvert
 }
 
 /// <summary>
-/// Casts a value from one scalar element type to another: a scalar, or an array (of any rank)
-/// of scalars, element-wise, preserving shape. Null passes through as null.
+/// Converts a value to this node's target type: a scalar of any convertible type, or an array
+/// (of any rank) of scalars, element-wise, preserving shape. Null (or an absent value) passes
+/// through as null, and the node reports it as nulled. A value that cannot be converted, or that
+/// does not fit the target type, faults the node red with a message naming both types.
 /// </summary>
 public sealed class CastNode : Node
 {
-    private readonly Type _from;
     private readonly Type _to;
 
-    internal CastNode(NodeType type, Type from, Type to) : base(type)
+    internal CastNode(NodeType type, Type to) : base(type)
     {
-        _from = from;
         _to = to;
     }
 
@@ -88,49 +88,22 @@ public sealed class CastNode : Node
     {
         cancellation.ThrowIfCancellationRequested();
         if (!ctx.TryGetInput<object>("value", out var value) || value is null)
-            return NullValue(); // no data -> null output, never abort the run
+            return NullValue(); // no data -> null output, the node reports nulled
 
-        object converted = value switch
-        {
-            Array array => CastArray(array),
-            _ => CastScalar(value),
-        };
-        return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
-            new Dictionary<string, object?>(StringComparer.Ordinal) { ["value"] = converted });
-    }
-
-    private object CastScalar(object value)
-    {
-        if (value.GetType() != _from)
-            throw new NodeConfigurationException(this,
-                $"'value' must be a {TypeDisplay.Name(_from)} scalar (got {TypeDisplay.Name(value.GetType())}).");
-        return Convert(value, $"a {TypeDisplay.Name(_from)} scalar");
-    }
-
-    private object CastArray(global::System.Array array)
-    {
-        if (array.GetType().GetElementType() != _from)
-            throw new NodeConfigurationException(this,
-                $"'value' must be a {TypeDisplay.Name(_from)} array (got {TypeDisplay.Name(array.GetType())}).");
-        return Convert(array, $"a {TypeDisplay.Name(_from)} array");
-    }
-
-    private object Convert(object value, string what)
-    {
+        object converted;
         try
         {
-            return value is System.Array array
+            converted = value is System.Array array
                 ? CastConvert.CastArray(array, _to)
                 : CastConvert.Element(value, _to);
         }
-        catch (OverflowException)
+        catch (Exception ex) when (ex is OverflowException or ArgumentOutOfRangeException or InvalidCastException or FormatException)
         {
-            throw new NodeConfigurationException(this, $"A value in {what} does not fit in {TypeDisplay.Name(_to)}.");
+            throw new InvalidOperationException(
+                $"Cannot convert {TypeDisplay.Name(value.GetType())} to {TypeDisplay.Name(_to)}: {ex.Message}", ex);
         }
-        catch (ArgumentOutOfRangeException)
-        {
-            throw new NodeConfigurationException(this, $"A value in {what} does not fit in {TypeDisplay.Name(_to)}.");
-        }
+        return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+            new Dictionary<string, object?>(StringComparer.Ordinal) { ["value"] = converted });
     }
 
     private static ValueTask<IReadOnlyDictionary<string, object?>> NullValue()
@@ -138,45 +111,42 @@ public sealed class CastNode : Node
             new Dictionary<string, object?>(StringComparer.Ordinal) { ["value"] = null });
 }
 
-/// <summary>The type of a <see cref="CastNode"/>: value (From) -> value (To), scalar or array of any rank.</summary>
+/// <summary>The type of a <see cref="CastNode"/>: value (Any) -> value (To). The output declares the
+/// target type; when the input was an array, the output carries an array of the same shape.</summary>
 public sealed class CastNodeType : NodeType
 {
-    private readonly Type _from;
     private readonly Type _to;
 
-    public CastNodeType(string id, Type from, Type to) : base(id)
+    public CastNodeType(string id, Type to) : base(id)
     {
-        _from = from;
-        _to = to;
+        _to = to ?? throw new ArgumentNullException(nameof(to));
     }
 
-    public override string Name => $"Cast ({TypeDisplay.Name(_from)} to {TypeDisplay.Name(_to)})";
+    public override string Name => $"To {TypeDisplay.Name(_to)}";
     public override string? Description =>
-        $"Casts a {TypeDisplay.Name(_from)} value (a scalar, or an array of any rank) to {TypeDisplay.Name(_to)}, element-wise, preserving shape.";
+        $"Converts a value to {TypeDisplay.Name(_to)}: a scalar of any convertible type, or an array of scalars (any rank), element-wise, preserving shape.";
 
     public override IReadOnlyList<PortSpec> Inputs => new[]
     {
-        PortSpec.Any("value", $"A {TypeDisplay.Name(_from)} scalar or {TypeDisplay.Name(_from)} array (any rank)."),
+        PortSpec.Any("value", $"Any convertible scalar, or an array of scalars (any rank)."),
     };
 
     public override IReadOnlyList<PortSpec> Outputs => new[]
     {
-        PortSpec.Any("value", $"The value cast to {TypeDisplay.Name(_to)} (same shape as the input)."),
+        new PortSpec("value", _to, $"The value as {TypeDisplay.Name(_to)} (an array of the same shape if the input was an array)."),
     };
 
-    public override Node Create() => new CastNode(this, _from, _to);
+    public override Node Create() => new CastNode(this, _to);
 }
 
-/// <summary>Creates <see cref="CastNodeType"/> variants for element-type pairs, keeping the established id scheme ("cast." + short names).</summary>
+/// <summary>Creates the "To X" cast node type for a target element type, keeping the established id scheme ("cast." + short name).</summary>
 public static class CastNodeTypes
 {
-    /// <summary>Creates the cast node type for an (from, to) pair of scalar element types.</summary>
-    public static NodeType For(Type from, Type to)
+    /// <summary>Creates the cast node type for a target element type.</summary>
+    public static NodeType For(Type to)
     {
-        if (from is null) throw new ArgumentNullException(nameof(from));
         if (to is null) throw new ArgumentNullException(nameof(to));
-        if (from == to) throw new ArgumentException("Source and target element types must differ.", nameof(to));
-        return new CastNodeType($"cast.{TypeDisplay.Name(from).ToLowerInvariant()}.{TypeDisplay.Name(to).ToLowerInvariant()}", from, to);
+        return new CastNodeType($"cast.{TypeDisplay.Name(to).ToLowerInvariant()}", to);
     }
 }
 

@@ -278,7 +278,7 @@ public class TerImportExportTests : IDisposable
         var registry = StandardNodes.Create();
         var import = graph.AddNode(registry["battlezone.ter.import"].Create());
         import.SetValue("path", file);
-        var cast = graph.AddNode(registry["cast.float32.int16"].Create());
+        var cast = graph.AddNode(registry["cast.int16"].Create());
         var export = graph.AddNode(registry["battlezone.ter.export"].Create());
         export.SetValue("path", outPath);
         export.SetValue("version", 3);

@@ -26,17 +26,15 @@ public class StandardNodesTests
             "color.split.rgbaf32", "color.compose.rgbaf32",
         };
 
-        // Every ordered pair of scalar element types gets a cast node ("cast." + short names).
+        // One "To X" cast node per scalar element type ("cast." + short name).
         var shortNames = new Dictionary<Type, string>
         {
             [typeof(sbyte)] = "int8", [typeof(short)] = "int16", [typeof(int)] = "int32",
             [typeof(byte)] = "uint8", [typeof(uint)] = "uint32", [typeof(UInt4)] = "uint4",
             [typeof(float)] = "float32", [typeof(double)] = "float64",
         };
-        foreach (var from in shortNames)
-            foreach (var to in shortNames)
-                if (from.Key != to.Key)
-                    expected.Add($"cast.{from.Value}.{to.Value}");
+        foreach (var to in shortNames)
+            expected.Add($"cast.{to.Value}");
 
         Assert.Equal(expected.OrderBy(x => x), registry.All.Select(t => t.Id).OrderBy(x => x));
     }
