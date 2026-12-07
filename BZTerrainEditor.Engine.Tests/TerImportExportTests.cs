@@ -148,9 +148,9 @@ public class TerImportExportTests : IDisposable
         graph.Connect(import.Output<UInt4[,]>("layer2"), export.Input<UInt4[,]>("layer2"));
         graph.Connect(import.Output<UInt4[,]>("layer3"), export.Input<UInt4[,]>("layer3"));
         graph.Connect(import.Output<ColorMapRgb24>("color"), export.Input<ColorMapRgb24>("color"));
-        graph.Connect(import.Output<AlphaMap8>("alpha1"), export.Input<AlphaMap8>("alpha1"));
-        graph.Connect(import.Output<AlphaMap8>("alpha2"), export.Input<AlphaMap8>("alpha2"));
-        graph.Connect(import.Output<AlphaMap8>("alpha3"), export.Input<AlphaMap8>("alpha3"));
+        graph.Connect(import.Output<byte[,]>("alpha1"), export.Input<byte[,]>("alpha1"));
+        graph.Connect(import.Output<byte[,]>("alpha2"), export.Input<byte[,]>("alpha2"));
+        graph.Connect(import.Output<byte[,]>("alpha3"), export.Input<byte[,]>("alpha3"));
         graph.Connect(import.Output<bool[,]>("cliff"), export.Input<bool[,]>("cliff"));
         graph.Connect(import.Output<bool[,]>("water"), export.Input<bool[,]>("water"));
         graph.Connect(import.Output<bool[,]>("building"), export.Input<bool[,]>("building"));
@@ -515,7 +515,9 @@ public class TerImportExportTests : IDisposable
         var registry = StandardNodes.Create();
         var cases = new (string Id, Type Element)[]
         {
+            ("rasterize.int8", typeof(sbyte)),
             ("rasterize.int16", typeof(short)),
+            ("rasterize.int32", typeof(int)),
             ("rasterize.float32", typeof(float)),
             ("rasterize.float64", typeof(double)),
             ("rasterize.uint4", typeof(UInt4)),

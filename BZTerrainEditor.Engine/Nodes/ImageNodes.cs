@@ -48,6 +48,74 @@ public sealed class ImagePreviewNodeType : NodeType, IImagePreviewNodeType
     public override Node Create() => new ImagePreviewNode(this);
 }
 
+/// <summary>
+/// Breaks an rgb24 image (e.g. a Rasterize (RGB) output) into its R, G and B byte channels, so
+/// the channels can be fed into whatever input nodes need them (other rasterizers, TER export, ...).
+/// </summary>
+public sealed class ImageDecomposeNode : Node
+{
+    internal ImageDecomposeNode(NodeType type) : base(type) { }
+
+    public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        // A null image (e.g. the unused branch of a TER Import pair) means "no data": emit null
+        // channels rather than aborting the run.
+        if (!ctx.TryGetInput<ImageMap8>("image", out var image) || image is null)
+            return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["r"] = null, ["g"] = null, ["b"] = null });
+
+        if (image.Format != "rgb24")
+            throw new NodeConfigurationException(this,
+                $"Only 'rgb24' images have separate R/G/B channels to decompose (this one is '{image.Format}').");
+
+        int w = image.W, h = image.H;
+        var r = new byte[h, w];
+        var g = new byte[h, w];
+        var b = new byte[h, w];
+        int i = 0;
+        for (int y = 0; y < h; y++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            for (int x = 0; x < w; x++)
+            {
+                r[y, x] = image.Pixels[i];
+                g[y, x] = image.Pixels[i + 1];
+                b[y, x] = image.Pixels[i + 2];
+                i += 3;
+            }
+        }
+
+        return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
+            new Dictionary<string, object?>(StringComparer.Ordinal) { ["r"] = r, ["g"] = g, ["b"] = b });
+    }
+}
+
+/// <summary>The "image.decompose" node type: rgb24 image -> R/G/B byte channels.</summary>
+[NodeExport]
+public sealed class ImageDecomposeNodeType : NodeType
+{
+    public ImageDecomposeNodeType() : base("image.decompose") { }
+
+    public override string Name => "Image Decompose";
+    public override string? Description =>
+        "Breaks an rgb24 image (e.g. a Rasterize (RGB) output) into its R, G and B byte channels (2D maps).";
+
+    public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
+    {
+        new PortSpec("image", typeof(ImageMap8), "The rgb24 image to decompose."),
+    };
+
+    public override IReadOnlyList<PortSpec> Outputs { get; } = new[]
+    {
+        new PortSpec("r", typeof(byte[,]), "Red channel."),
+        new PortSpec("g", typeof(byte[,]), "Green channel."),
+        new PortSpec("b", typeof(byte[,]), "Blue channel."),
+    };
+
+    public override Node Create() => new ImageDecomposeNode(this);
+}
+
 /// <summary>Writes an image to disk in a chosen format (PNG, BMP or PNM) using pure managed encoders.</summary>
 public sealed class SaveImageNode : Node
 {

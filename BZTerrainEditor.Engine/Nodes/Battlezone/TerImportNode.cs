@@ -52,9 +52,9 @@ public sealed class TerImportNode : Node
             ["layer2"] = ToUInt4Map(ter.GetTextureLayerMap(2)),
             ["layer3"] = ToUInt4Map(ter.GetTextureLayerMap(3)),
             ["color"] = ToColorMap(ter.ColorMap),
-            ["alpha1"] = ToAlphaMap(ter.Alpha[0]),
-            ["alpha2"] = ToAlphaMap(ter.Alpha[1]),
-            ["alpha3"] = ToAlphaMap(ter.Alpha[2]),
+            ["alpha1"] = ter.Alpha[0],
+            ["alpha2"] = ter.Alpha[1],
+            ["alpha3"] = ter.Alpha[2],
             ["cliff"] = ToFlagMap(ter.Cell, CellType.Cliff),
             ["water"] = ToFlagMap(ter.Cell, CellType.Water),
             ["building"] = ToFlagMap(ter.Cell, CellType.Building),
@@ -104,18 +104,6 @@ public sealed class TerImportNode : Node
         return new ColorMapRgb24(w, h, rgb);
     }
 
-    public static AlphaMap8? ToAlphaMap(byte[,]? source)
-    {
-        if (source is null) return null;
-        int h = source.GetLength(0), w = source.GetLength(1);
-        var a = new byte[w * h];
-        int i = 0;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                a[i++] = source[y, x];
-        return new AlphaMap8(w, h, a);
-    }
-
     /// <summary>Unpacks one bit of the per-vertex <see cref="CellType"/> into a per-vertex boolean map.</summary>
     public static bool[,] ToFlagMap(CellType[,] source, CellType flag)
     {
@@ -163,9 +151,9 @@ public sealed class TerImportNodeType : NodeType
         new PortSpec("layer2", typeof(UInt4[,]), "Texture index map, layer 2 (cluster space)."),
         new PortSpec("layer3", typeof(UInt4[,]), "Texture index map, layer 3 (cluster space)."),
         new PortSpec("color", typeof(ColorMapRgb24), "Vertex colors."),
-        new PortSpec("alpha1", typeof(AlphaMap8), "Alpha of tile layer 1."),
-        new PortSpec("alpha2", typeof(AlphaMap8), "Alpha of tile layer 2."),
-        new PortSpec("alpha3", typeof(AlphaMap8), "Alpha of tile layer 3."),
+        new PortSpec("alpha1", typeof(byte[,]), "Alpha of tile layer 1 (UInt8[,])."),
+        new PortSpec("alpha2", typeof(byte[,]), "Alpha of tile layer 2 (UInt8[,])."),
+        new PortSpec("alpha3", typeof(byte[,]), "Alpha of tile layer 3 (UInt8[,])."),
         new PortSpec("cliff", typeof(bool[,]), "Cells flagged as cliff (vertex space)."),
         new PortSpec("water", typeof(bool[,]), "Cells flagged as water (vertex space)."),
         new PortSpec("building", typeof(bool[,]), "Cells flagged as building (vertex space)."),

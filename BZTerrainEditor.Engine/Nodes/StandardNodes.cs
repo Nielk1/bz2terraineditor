@@ -20,10 +20,10 @@ public static class StandardNodes
         typeof(float), typeof(double),
     };
 
-    /// <summary>The element types a Rasterize node can render (those that map sensibly onto 8-bit image pixels).</summary>
+    /// <summary>The element types a Rasterize node can render — all of the countable scalar element types.</summary>
     public static readonly IReadOnlyList<Type> RasterElementTypes = new[]
     {
-        typeof(Int16),
+        typeof(Int8), typeof(Int16), typeof(Int32),
         typeof(UInt8), typeof(UInt32), typeof(UInt4),
         typeof(float), typeof(double),
     };

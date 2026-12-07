@@ -36,9 +36,9 @@ public sealed class TerExportNode : Node
 
         var hasNormal = ctx.TryGetInput<byte[,]>("normal", out var normal);
         var hasColor = ctx.TryGetInput<ColorMapRgb24>("color", out var color);
-        var hasAlpha1 = ctx.TryGetInput<AlphaMap8>("alpha1", out var alpha1);
-        var hasAlpha2 = ctx.TryGetInput<AlphaMap8>("alpha2", out var alpha2);
-        var hasAlpha3 = ctx.TryGetInput<AlphaMap8>("alpha3", out var alpha3);
+        var hasAlpha1 = ctx.TryGetInput<byte[,]>("alpha1", out var alpha1);
+        var hasAlpha2 = ctx.TryGetInput<byte[,]>("alpha2", out var alpha2);
+        var hasAlpha3 = ctx.TryGetInput<byte[,]>("alpha3", out var alpha3);
         var tileLayers = new UInt4[,]?[TerFileBase.TILE_LAYERS];
         var uvModes = new UVMode[,]?[TerFileBase.TILE_LAYERS];
         var symmetries = new TileSymmetry[,]?[TerFileBase.TILE_LAYERS];
@@ -86,12 +86,12 @@ public sealed class TerExportNode : Node
             throw new NodeConfigurationException(this, $"'sloped' grid {slopedGrid.GetLength(1)}x{slopedGrid.GetLength(0)} does not match the height grid {cols}x{rows}.");
         if (hasColor && (color!.W != cols || color.H != rows))
             throw new NodeConfigurationException(this, $"'color' map {color.W}x{color.H} does not match the height grid {cols}x{rows}.");
-        if (hasAlpha1 && (alpha1!.W != cols || alpha1.H != rows))
-            throw new NodeConfigurationException(this, $"'alpha1' map {alpha1.W}x{alpha1.H} does not match the height grid {cols}x{rows}.");
-        if (hasAlpha2 && (alpha2!.W != cols || alpha2.H != rows))
-            throw new NodeConfigurationException(this, $"'alpha2' map {alpha2.W}x{alpha2.H} does not match the height grid {cols}x{rows}.");
-        if (hasAlpha3 && (alpha3!.W != cols || alpha3.H != rows))
-            throw new NodeConfigurationException(this, $"'alpha3' map {alpha3.W}x{alpha3.H} does not match the height grid {cols}x{rows}.");
+        if (hasAlpha1 && (alpha1!.GetLength(0) != rows || alpha1.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'alpha1' grid {alpha1.GetLength(1)}x{alpha1.GetLength(0)} does not match the height grid {cols}x{rows}.");
+        if (hasAlpha2 && (alpha2!.GetLength(0) != rows || alpha2.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'alpha2' grid {alpha2.GetLength(1)}x{alpha2.GetLength(0)} does not match the height grid {cols}x{rows}.");
+        if (hasAlpha3 && (alpha3!.GetLength(0) != rows || alpha3.GetLength(1) != cols))
+            throw new NodeConfigurationException(this, $"'alpha3' grid {alpha3.GetLength(1)}x{alpha3.GetLength(0)} does not match the height grid {cols}x{rows}.");
 
         TerFileBase ter = isBz2
             ? new BZ2TerFile((uint)version, 0, 0, (short)cols, (short)rows)
@@ -136,9 +136,9 @@ public sealed class TerExportNode : Node
                     for (int x = 0; x < cols; x++)
                         ter.ColorMap[y, x] = black;
             }
-            if (hasAlpha1) UnpackAlpha(alpha1!, ter.Alpha[0]);
-            if (hasAlpha2) UnpackAlpha(alpha2!, ter.Alpha[1]);
-            if (hasAlpha3) UnpackAlpha(alpha3!, ter.Alpha[2]);
+            if (hasAlpha1) Copy(alpha1!, ter.Alpha[0]);
+            if (hasAlpha2) Copy(alpha2!, ter.Alpha[1]);
+            if (hasAlpha3) Copy(alpha3!, ter.Alpha[2]);
             // Cell flags -> per-vertex CellType byte (OR of the provided flag maps).
             if (hasCliff || hasWater || hasBuilding || hasLava || hasSloped)
             {
@@ -193,13 +193,6 @@ public sealed class TerExportNode : Node
                 destination[y, x] = source[y, x];
     }
 
-    private static void UnpackAlpha(AlphaMap8 map, byte[,] destination)
-    {
-        int i = 0;
-        for (int y = 0; y < map.H; y++)
-            for (int x = 0; x < map.W; x++)
-                destination[y, x] = map.A[i++];
-    }
 }
 
 /// <summary>The "battlezone.ter.export" node type.</summary>
@@ -221,9 +214,9 @@ public sealed class TerExportNodeType : NodeType
         new PortSpec("layer2", typeof(UInt4[,]), "Tile indices for layer 2 (cluster space, optional)."),
         new PortSpec("layer3", typeof(UInt4[,]), "Tile indices for layer 3 (cluster space, optional)."),
         new PortSpec("color", typeof(ColorMapRgb24), "Vertex colors (optional)."),
-        new PortSpec("alpha1", typeof(AlphaMap8), "Alpha of tile layer 1 (optional)."),
-        new PortSpec("alpha2", typeof(AlphaMap8), "Alpha of tile layer 2 (optional)."),
-        new PortSpec("alpha3", typeof(AlphaMap8), "Alpha of tile layer 3 (optional)."),
+        new PortSpec("alpha1", typeof(byte[,]), "Alpha of tile layer 1 (UInt8[,], optional)."),
+        new PortSpec("alpha2", typeof(byte[,]), "Alpha of tile layer 2 (UInt8[,], optional)."),
+        new PortSpec("alpha3", typeof(byte[,]), "Alpha of tile layer 3 (UInt8[,], optional)."),
         new PortSpec("cliff", typeof(bool[,]), "Cells flagged as cliff (optional)."),
         new PortSpec("water", typeof(bool[,]), "Cells flagged as water (optional)."),
         new PortSpec("building", typeof(bool[,]), "Cells flagged as building (optional)."),

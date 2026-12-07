@@ -68,23 +68,6 @@ public sealed record ColorMapRgbaF32
     }
 }
 
-/// <summary>Flattened 8-bit alpha map (row-major, 1 byte per pixel).</summary>
-public sealed record AlphaMap8
-{
-    public int W { get; }
-    public int H { get; }
-    public byte[] A { get; }
-
-    public AlphaMap8(int w, int h, byte[] a)
-    {
-        W = w;
-        H = h;
-        A = a ?? throw new ArgumentNullException(nameof(a));
-        if (A.Length != (long)W * H)
-            throw new ArgumentException($"A length {A.Length} does not match W*H ({(long)W * H}).", nameof(a));
-    }
-}
-
 /// <summary>
 /// A rendered 8-bit image (either "gray8" with W*H pixels, or "rgb24" with W*H*3 bytes).
 /// UI-agnostic on purpose: WPF can wrap it in a BitmapSource, the CLI can write it as PBM.
