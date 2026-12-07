@@ -139,7 +139,7 @@ public abstract class Node
         var value = GetValue(name);
         if (value is null) return default!;
         if (value is T typed) return typed;
-        return (T)Convert.ChangeType(value, typeof(T), CultureInfo.InvariantCulture);
+        return (T)ValueConvert.Change(value, typeof(T))!;
     }
 
     /// <summary>Sets the slot's inline value (numbers/strings/bools/enum names are converted as needed; a <see cref="GlobalReference"/> becomes a pin).</summary>
@@ -169,7 +169,7 @@ public abstract class Node
         }
         else
         {
-            stored = Convert.ChangeType(value, spec.DataType, CultureInfo.InvariantCulture);
+            stored = ValueConvert.Change(value, spec.DataType)!;
         }
         GetInputPort(name).Value = stored;
         // Its value changed: the node (and everything downstream of it) no longer matches the last run's result.
@@ -197,7 +197,7 @@ public abstract class Node
             throw new MissingGlobalVariableException(reference.Name, this);
         if (global.Value is object value && spec.DataType.IsAssignableFrom(value.GetType()))
             return value;
-        return Convert.ChangeType(global.Value, spec.DataType, CultureInfo.InvariantCulture);
+        return ValueConvert.Change(global.Value, spec.DataType)!;
     }
 
     #endregion Input slots (value)

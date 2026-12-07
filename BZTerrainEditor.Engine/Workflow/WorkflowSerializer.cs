@@ -220,7 +220,7 @@ public static class WorkflowSerializer
         if (type.IsEnum) return Enum.Parse(type, text, ignoreCase: true);
         try
         {
-            return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+            return ValueConvert.Change(text, type)!;
         }
         catch (OverflowException)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
@@ -6,6 +7,7 @@ using System.Numerics;
 namespace BZTerrainEditor.Engine.Types;
 
 /// <summary>A 4-bit unsigned integer (0-15), used for per-layer tile indices.</summary>
+[TypeConverter(typeof(UInt4TypeConverter))]
 public readonly struct UInt4 :
     IComparable<UInt4>,
     IEquatable<UInt4>,
@@ -248,6 +250,7 @@ public readonly struct UInt4 :
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, [MaybeNullWhen(false)] out UInt4 result) => TryParse(s.ToString(), NumberStyles.Integer, provider, out result);
     public static UInt4 Parse(string s, IFormatProvider? provider) => Parse(s, NumberStyles.Integer, provider);
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, [MaybeNullWhen(false)] out UInt4 result) => TryParse(s, NumberStyles.Integer, provider, out result);
+    public static bool TryParse([NotNullWhen(true)] string? s, [MaybeNullWhen(false)] out UInt4 result) => TryParse(s, NumberStyles.Integer, null, out result);
 
     public TypeCode GetTypeCode() => TypeCode.Byte;
     public bool ToBoolean(IFormatProvider? provider) => _value != 0;
@@ -266,4 +269,47 @@ public readonly struct UInt4 :
     public ushort ToUInt16(IFormatProvider? provider) => _value;
     public uint ToUInt32(IFormatProvider? provider) => _value;
     public ulong ToUInt64(IFormatProvider? provider) => _value;
+}
+
+/// <summary>
+/// The type-system bridge for <see cref="UInt4"/>. Because <c>UInt4</c> is a custom struct, the BCL's
+/// <see cref="Convert.ChangeType"/> cannot target it; this <see cref="TypeConverter"/> is what makes
+/// <see cref="TypeDescriptor"/>-based machinery (WPF data binding, property grids, design tools) and
+/// any TypeConverter-resolving path able to build a <c>UInt4</c> from text and render one back.
+/// </summary>
+public sealed class UInt4TypeConverter : TypeConverter
+{
+    public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType)
+        => sourceType == typeof(string) || base.CanConvertFrom(context, sourceType);
+
+    public override bool CanConvertTo(ITypeDescriptorContext? context, Type? targetType)
+        => targetType is null
+            || targetType == typeof(string)
+            || targetType == typeof(byte)
+            || targetType == typeof(ushort)
+            || targetType == typeof(int)
+            || targetType == typeof(uint)
+            || targetType == typeof(float)
+            || targetType == typeof(double)
+            || base.CanConvertTo(context, targetType);
+
+    public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value)
+        => value is string text
+            ? UInt4.Parse(text, null)
+            : base.ConvertFrom(context, culture, value);
+
+    public override object? ConvertTo(ITypeDescriptorContext? context, CultureInfo? culture, object? value, Type targetType)
+    {
+        if (value is UInt4 n && targetType is { } target)
+        {
+            if (target == typeof(string)) return n.ToString();
+            if (target == typeof(byte)) return n.Value;
+            if (target == typeof(ushort)) return (ushort)n.Value;
+            if (target == typeof(int)) return n.Value;
+            if (target == typeof(uint)) return n.Value;
+            if (target == typeof(float)) return n.Value;
+            if (target == typeof(double)) return n.Value;
+        }
+        return base.ConvertTo(context, culture, value, targetType);
+    }
 }

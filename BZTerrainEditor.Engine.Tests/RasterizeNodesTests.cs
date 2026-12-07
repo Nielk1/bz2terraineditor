@@ -230,4 +230,99 @@ public class RasterizeNodesTests
         Assert.Equal("rgb24", image.Format);
         Assert.Equal(original.Pixels, image.Pixels);
     }
+
+    // ── Typed rasterizer min/max: defaults are the type's own bounds; the default pair means "auto" ──
+
+    [Fact]
+    public void TypedRasterizers_DefaultMinMax_ToTypeBounds()
+    {
+        var registry = StandardNodes.Create();
+        var cases = new (string Id, object Min, object Max)[]
+        {
+            ("rasterize.int8", sbyte.MinValue, sbyte.MaxValue),
+            ("rasterize.int16", short.MinValue, short.MaxValue),
+            ("rasterize.int32", int.MinValue, int.MaxValue),
+            ("rasterize.uint8", (byte)0, byte.MaxValue),
+            ("rasterize.uint32", 0u, uint.MaxValue),
+            ("rasterize.uint4", new UInt4(0), new UInt4(15)),
+            ("rasterize.float32", float.MinValue, float.MaxValue),
+            ("rasterize.float64", double.MinValue, double.MaxValue),
+        };
+        foreach (var (id, min, max) in cases)
+        {
+            var inputs = registry[id].Inputs;
+            Assert.True(object.Equals(min, inputs.Single(p => p.Name == "min").DefaultValue), $"min default for {id}");
+            Assert.True(object.Equals(max, inputs.Single(p => p.Name == "max").DefaultValue), $"max default for {id}");
+        }
+    }
+
+    [Fact]
+    public async Task Uint4_DefaultsStillMeanAuto_ScalesToData()
+    {
+        // min/max left at their defaults (the type's own 0/15) = auto: a 2..6 map must still
+        // span the full 0..255 output range (not be pinned to the type's full range).
+        var image = await RenderAsync("rasterize.uint4", new UInt4[,] { { new UInt4(2), new UInt4(4), new UInt4(6) } });
+        Assert.Equal(0, image.Pixels[0]);
+        Assert.InRange(image.Pixels[1], 127, 128);
+        Assert.Equal(255, image.Pixels[2]);
+    }
+
+    [Fact]
+    public async Task Uint4_MinMaxTypedAsText_AreRespected()
+    {
+        // The workflow that used to fail: min/max typed as TEXT into UInt4 slots (as the GUI
+        // commits them). The explicit 2..6 range must be honored, not dropped back to auto.
+        var registry = StandardNodes.Create();
+        var graph = new Graph();
+        var data = new UInt4[,] { { new UInt4(0), new UInt4(3), new UInt4(12) } };
+        var rasterize = graph.AddNode(registry["rasterize.uint4"].Create());
+        graph.Connect(graph.AddNode(Source2D<UInt4>("test.uint4-src", data)).Output<UInt4[,]>("value"),
+            rasterize.Input<UInt4[,]>("value"));
+        rasterize.SetValue("min", "2");
+        rasterize.SetValue("max", "6");
+
+        var image = await new GraphEvaluator(graph).PullAsync<ImageMap8>(rasterize.Output<ImageMap8>("image"));
+        Assert.Equal(0, image.Pixels[0]);            // 0  clamped to min
+        Assert.InRange(image.Pixels[1], 60, 67);    // 3  = (3-2)/(6-2) = 1/4 of the range
+        Assert.Equal(255, image.Pixels[2]);         // 12 clamped to max
+    }
+
+    [Fact]
+    public async Task Int16_ExplicitNegativeRange_IsRespected()
+    {
+        // The old "negative bound = auto" rule made explicit negative ranges impossible to express.
+        // Data -200..0 with an explicit -100..0 window: the -200 and -100 samples must both land
+        // at (or clamp to) black, which auto-scaling would not do for -100.
+        var registry = StandardNodes.Create();
+        var graph = new Graph();
+        var data = new short[,] { { -200, -100, 0 } };
+        var rasterize = graph.AddNode(registry["rasterize.int16"].Create());
+        graph.Connect(graph.AddNode(Source2D<short>("test.i16-src", data)).Output<short[,]>("value"),
+            rasterize.Input<short[,]>("value"));
+        rasterize.SetValue("min", -100);
+        rasterize.SetValue("max", 0);
+
+        var image = await new GraphEvaluator(graph).PullAsync<ImageMap8>(rasterize.Output<ImageMap8>("image"));
+        Assert.Equal(0, image.Pixels[0]);   // -200 clamped to min
+        Assert.Equal(0, image.Pixels[1]);  // -100 = min exactly (auto would put it at ~127)
+        Assert.Equal(255, image.Pixels[2]);
+    }
+
+    [Fact]
+    public async Task DegenerateMinMax_StillMeansAuto()
+    {
+        var registry = StandardNodes.Create();
+        var graph = new Graph();
+        var data = new byte[,] { { 10, 20, 30 } };
+        var rasterize = graph.AddNode(registry["rasterize.uint8"].Create());
+        graph.Connect(graph.AddNode(Source2D<byte>("test.u8-src", data)).Output<byte[,]>("value"),
+            rasterize.Input<byte[,]>("value"));
+        rasterize.SetValue("min", 0);
+        rasterize.SetValue("max", 0); // max <= min = auto
+
+        var image = await new GraphEvaluator(graph).PullAsync<ImageMap8>(rasterize.Output<ImageMap8>("image"));
+        Assert.Equal(0, image.Pixels[0]);
+        Assert.InRange(image.Pixels[1], 127, 128);
+        Assert.Equal(255, image.Pixels[2]);
+    }
 }

@@ -25,14 +25,34 @@ internal static class CastConvert
         [typeof(UInt4)] = c => new UInt4((byte)c.ToByte(null)),
     };
 
+    /// <summary>True when the engine table has a converter for the target element type.</summary>
+    public static bool Supports(Type to) => Converters.ContainsKey(to);
+
+    /// <summary>
+    /// Converts via the engine table when <paramref name="to"/> is one of the table's element types
+    /// (this is how <see cref="UInt4"/> — a custom struct the BCL's <c>Convert.ChangeType</c> cannot
+    /// target — stays reachable); reports false otherwise so the caller can fall back.
+    /// </summary>
+    public static bool TryElement(IConvertible value, Type to, out object result)
+    {
+        if (Converters.TryGetValue(to, out var convert))
+        {
+            result = convert(value);
+            return true;
+        }
+        result = default!;
+        return false;
+    }
+
     public static object Element(object value, Type to)
     {
         if (to.IsInstanceOfType(value)) return value;
         if (value is not IConvertible convertible)
             throw new InvalidCastException($"Cannot cast {value.GetType().Name} to {to.Name}.");
-        if (!Converters.TryGetValue(to, out var convert))
-            throw new InvalidCastException($"No cast to {to.Name}.");
-        return convert(convertible);
+        if (TryElement(convertible, to, out var result))
+            return result;
+        // Not an engine element type: the BCL can still convert between its own standard types.
+        return Convert.ChangeType(value, to, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Casts every element of an array (any rank) to <paramref name="to"/> into a new array of the same shape.</summary>

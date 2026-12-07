@@ -20,6 +20,11 @@ public sealed class RasterizeNode<T> : Node where T : struct, INumber<T>
 {
     internal RasterizeNode(NodeType type) : base(type) { }
 
+    // "Auto" detection compares against the slot defaults — the type's own MinValue/MaxValue
+    // (INumber<T> carries no bounds; see NumberMinMax for how they're obtained).
+    private static readonly T TypeMin = NumberMinMax.Min<T>();
+    private static readonly T TypeMax = NumberMinMax.Max<T>();
+
     public override ValueTask<IReadOnlyDictionary<string, object?>> ComputeAsync(EvaluationContext ctx, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
@@ -29,11 +34,13 @@ public sealed class RasterizeNode<T> : Node where T : struct, INumber<T>
             return ValueTask.FromResult<IReadOnlyDictionary<string, object?>>(
                 new Dictionary<string, object?>(StringComparer.Ordinal) { ["image"] = null });
 
-        // min/max share the array's element type; a negative bound (or a non-increasing range) means
-        // "auto". They may be null when an upstream Extents node had no data — treat that as "auto" too.
+        // min/max share the array's element type. Left at their defaults — the type's own
+        // MinValue/MaxValue — they mean "auto": use the data's actual range. Any other pair is
+        // taken literally (a degenerate max <= min, e.g. 0/0, is also read as "auto").
+        // They may be null when an upstream Extents node had no data — treat that as "auto" too.
         var hasMin = ctx.TryGetInput<T>("min", out var min);
         var hasMax = ctx.TryGetInput<T>("max", out var max);
-        if (!hasMin || !hasMax || min < T.Zero || max < T.Zero || max <= min)
+        if (!hasMin || !hasMax || max <= min || (min == TypeMin && max == TypeMax))
             (min, max) = RangeOf(array);
 
         double minD = Convert.ToDouble(min);
@@ -116,14 +123,19 @@ public sealed class RasterizeNodeType<T> : NodeType where T : struct, INumber<T>
 {
     public RasterizeNodeType(string id) : base(id) { }
 
+    // INumber<T> carries no bounds; the type's own static MinValue/MaxValue are read once
+    // (fault-tolerant reflection, see NumberMinMax) and used as the min/max slot defaults.
+    private static readonly T TypeMin = NumberMinMax.Min<T>();
+    private static readonly T TypeMax = NumberMinMax.Max<T>();
+
     public override string Name => $"Rasterize ({TypeDisplay.Name(typeof(T))})";
     public override string? Description => "Renders a 2D numeric array as an 8-bit image (ImageMap8) for previewing or saving.";
 
     public override IReadOnlyList<PortSpec> Inputs { get; } = new[]
     {
         new PortSpec("value", typeof(T[,]), "A 2D numeric array to render."),
-        new PortSpec("min", typeof(T), T.Zero, new NumberEditor(), "Display minimum (negative, or a max <= min, = auto)."),
-        new PortSpec("max", typeof(T), T.Zero, new NumberEditor(), "Display maximum (negative, or a max <= min, = auto)."),
+        new PortSpec("min", typeof(T), TypeMin, new NumberEditor(), "Display minimum (its default, the type's MinValue, = auto: the range is derived from the data itself)."),
+        new PortSpec("max", typeof(T), TypeMax, new NumberEditor(), "Display maximum (its default, the type's MaxValue, = auto: the range is derived from the data itself)."),
         new PortSpec("colorMode", typeof(PreviewColorMode), PreviewColorMode.Greyscale, new EnumEditor(), "Color ramp used for the render."),
     };
 

@@ -46,7 +46,7 @@ public sealed class EvaluationContext
             return typed;
         try
         {
-            return (T)Convert.ChangeType(value!, typeof(T), System.Globalization.CultureInfo.InvariantCulture)!;
+            return (T)ValueConvert.Change(value, typeof(T))!;
         }
         catch (Exception ex)
         {
@@ -62,7 +62,7 @@ public sealed class EvaluationContext
         var raw = ResolveInput(portName);
         if (raw is null) { value = default!; return false; }
         if (raw is T typed) { value = typed; return true; }
-        try { value = (T)Convert.ChangeType(raw, typeof(T), System.Globalization.CultureInfo.InvariantCulture); return true; }
+        try { value = (T)ValueConvert.Change(raw, typeof(T))!; return true; }
         catch { value = default!; return false; }
     }
 

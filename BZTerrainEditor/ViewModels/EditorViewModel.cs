@@ -517,7 +517,7 @@ public class EditorViewModel : INotifyPropertyChanged
         {
             object? value = pinned ? node.GetValue(spec.Name) : raw;
             if (value is not null && value.GetType() != spec.DataType)
-                value = Convert.ChangeType(value, spec.DataType, CultureInfo.InvariantCulture);
+                value = ValueConvert.Change(value, spec.DataType);
             return value;
         }
         catch { return null; }
@@ -918,7 +918,7 @@ public sealed class GlobalEntry : INotifyPropertyChanged
         try
         {
             if (type.IsEnum) return Enum.Parse(type, text, ignoreCase: true);
-            return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+            return ValueConvert.Change(text, type);
         }
         catch { return text; } // keep the raw text as a best-effort value
     }
