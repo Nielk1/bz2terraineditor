@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.ProgressBar;
@@ -59,6 +60,21 @@ namespace BZ2TerrainEditor
         private string lastAlpha2;
         private string lastAlpha3;
         private string[] lastTileMap = new string[4];
+        private string[] lastRotationMap = new string[4];
+        private string[] lastFlipMap = new string[4];
+        private string[] lastScaleMap = new string[4];
+        private string[] lastUVModeMap = new string[4];
+
+        private CancellationTokenSource flatnessCts;
+        private readonly Dictionary<PictureBox, GCHandle> flatnessHandles = new Dictionary<PictureBox, GCHandle>();
+        private ToolStripStatusLabel flatnessStatus;
+
+        private string initialLoadPath;
+        private bool isLoading;
+        private ToolStripStatusLabel loadingStatus;
+        private ToolStripControlHost loadingProgressHost;
+        private System.Windows.Forms.ProgressBar loadingProgress;
+        private readonly Queue<Action> pendingUiActions = new Queue<Action>();
 
         #endregion
 
@@ -104,45 +120,47 @@ namespace BZ2TerrainEditor
             toolTip1.SetToolTip(nudFlatEnough, "Maximum allowed height variant for \"near flat\" tile in meters");
             toolTip1.SetToolTip(nudFlatMerge, "Maximum allowed height variant when merging flat-zones in meters");
 
+            this.flatnessStatus = new ToolStripStatusLabel();
+            this.flatnessStatus.Text = "Regenerating…";
+            this.flatnessStatus.Visible = false;
             tsFlatness.Items.Add(host1);
             tsFlatness.Items.Add(host2);
+            tsFlatness.Items.Add(this.flatnessStatus);
+
+            this.loadingProgress = new System.Windows.Forms.ProgressBar();
+            this.loadingProgress.Style = ProgressBarStyle.Marquee;
+            this.loadingProgress.Width = 60;
+            this.loadingProgress.Height = 16;
+            this.loadingProgressHost = new ToolStripControlHost(this.loadingProgress);
+            this.loadingProgressHost.Visible = false;
+            this.loadingStatus = new ToolStripStatusLabel();
+            this.loadingStatus.Text = "Loading…";
+            this.loadingStatus.Spring = true;
+            this.loadingStatus.TextAlign = ContentAlignment.MiddleRight;
+            this.loadingStatus.Visible = false;
+            tools.Items.Add(this.loadingStatus);
+            tools.Items.Add(this.loadingProgressHost);
 
             this.updateTitle();
         }
 
         private void FlatSetting_ValueChanged(object sender, EventArgs e)
         {
-            RegenerateFlatZoneData();
+            RegenerateFlatnessMaps();
         }
 
         public Editor(string fileName)
             : this()
         {
-            this.currentFile = new FileInfo(fileName);
-            if (!this.currentFile.Exists)
+            if (!File.Exists(fileName))
             {
                 MessageBox.Show(string.Format("Couldn't find file \"{0}\".", fileName));
                 return;
             }
 
-            try
-            {
-                this.terrain = Terrain.Read(fileName);
-            }
-            catch (Exception bug)
-            {
-                MessageBox.Show(bug.ToString(), "Failed to load terrain.");
-            }
-
-            if (this.terrain != null)
-            {
-                this.initialize();
-                Properties.Settings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
-            }
-            else
-            {
-                this.currentFile = null;
-            }
+            // Defer the (potentially slow) load until after the form is shown so the
+            // UI appears immediately and shows a "busy" indicator while it loads.
+            this.initialLoadPath = fileName;
         }
 
         public Editor(Terrain terrain)
@@ -206,6 +224,26 @@ namespace BZ2TerrainEditor
             this.tileMap1Preview.Image = this.generateTileMapImage(this.terrain.InfoMap, 1);
             this.tileMap2Preview.Image = this.generateTileMapImage(this.terrain.InfoMap, 2);
             this.tileMap3Preview.Image = this.generateTileMapImage(this.terrain.InfoMap, 3);
+            this.rotationMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.rotationMap0Preview.Image = this.generateRotationMapImage(0);
+            this.rotationMap1Preview.Image = this.generateRotationMapImage(1);
+            this.rotationMap2Preview.Image = this.generateRotationMapImage(2);
+            this.rotationMap3Preview.Image = this.generateRotationMapImage(3);
+            this.flipMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.flipMap0Preview.Image = this.generateFlipMapImage(0);
+            this.flipMap1Preview.Image = this.generateFlipMapImage(1);
+            this.flipMap2Preview.Image = this.generateFlipMapImage(2);
+            this.flipMap3Preview.Image = this.generateFlipMapImage(3);
+            this.scaleMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.scaleMap0Preview.Image = this.generateScaleMapImage(0);
+            this.scaleMap1Preview.Image = this.generateScaleMapImage(1);
+            this.scaleMap2Preview.Image = this.generateScaleMapImage(2);
+            this.scaleMap3Preview.Image = this.generateScaleMapImage(3);
+            this.uvModeMapToolbar.Enabled = (this.terrain.Version >= 6);
+            this.uvModeMap0Preview.Image = this.generateUVModeMapImage(0);
+            this.uvModeMap1Preview.Image = this.generateUVModeMapImage(1);
+            this.uvModeMap2Preview.Image = this.generateUVModeMapImage(2);
+            this.uvModeMap3Preview.Image = this.generateUVModeMapImage(3);
             RegenerateDerivativeData();
             if (this.terrain.Version < 4)
             {
@@ -230,18 +268,203 @@ namespace BZ2TerrainEditor
             this.flowLayout.Enabled = true;
         }
 
-        private void RegenerateFlatZoneData()
-        {
-            var images = this.generateFlatZonesImage();
-            this.tileFlatZones.Image = images.Item1;
-            this.tileFlatZoneIDs.Image = images.Item2;
-        }
-
         private void RegenerateDerivativeData()
         {
-            this.tileAverageHeightPreview.Image = this.generate16BitImage(this.terrain.TileAverageHeight, this.terrain.HeightMapFloatMin, this.terrain.HeightMapFloatMax);
-            this.tileFlatnessPreview.Image = this.generate16BitImage(this.terrain.TileFlatness, 0f, this.terrain.TileFlatnessMapMax);
-            RegenerateFlatZoneData();
+            // Generates all four flatness previews concurrently on background threads.
+            RegenerateFlatnessMaps();
+        }
+
+        /// <summary>
+        /// Regenerates the four flatness-map previews concurrently on background threads.
+        /// Starting a new generation cancels any that is still running, so rapidly changing
+        /// the numeric up/downs always produces the latest result.
+        /// </summary>
+        private async void RegenerateFlatnessMaps()
+        {
+            if (this.terrain == null)
+                return;
+
+            // Supersede (cancel) any generation that is still in flight.
+            lock (this)
+            {
+                this.flatnessCts?.Cancel();
+                this.flatnessCts = new CancellationTokenSource();
+            }
+            CancellationTokenSource cts = this.flatnessCts;
+            CancellationToken ct = cts.Token;
+
+            // Capture everything on the UI thread before worker threads touch it.
+            Terrain terrain = this.terrain;
+            float maxRange = (float)this.nudFlatEnough.Value;
+            float mergeTolerance = (float)this.nudFlatMerge.Value;
+
+            this.SetFlatnessRegenerating(true);
+
+            Task averageHeightTask = Task.Run(() =>
+            {
+                (byte[] buffer, int width, int height) = this.generate16BitBuffer(terrain.TileAverageHeight, terrain.HeightMapFloatMin, terrain.HeightMapFloatMax, ct);
+                ct.ThrowIfCancellationRequested();
+                this.InvokeOnUi(() => this.ReplaceFlatnessImage(this.tileAverageHeightPreview, buffer, width, height));
+            }, ct);
+
+            Task flatnessTask = Task.Run(() =>
+            {
+                (byte[] buffer, int width, int height) = this.generate16BitBuffer(terrain.TileFlatness, 0f, terrain.TileFlatnessMapMax, ct);
+                ct.ThrowIfCancellationRequested();
+                this.InvokeOnUi(() => this.ReplaceFlatnessImage(this.tileFlatnessPreview, buffer, width, height));
+            }, ct);
+
+            Task flatZonesTask = Task.Run(() =>
+            {
+                (byte[] zones, byte[] ids, int width, int height) = this.generateFlatZonesImage(terrain, maxRange, mergeTolerance, ct);
+                ct.ThrowIfCancellationRequested();
+                this.InvokeOnUi(() =>
+                {
+                    this.ReplaceFlatnessImage(this.tileFlatZones, zones, width, height);
+                    this.ReplaceFlatnessImage(this.tileFlatZoneIDs, ids, width, height);
+                });
+            }, ct);
+
+            try
+            {
+                await Task.WhenAll(averageHeightTask, flatnessTask, flatZonesTask);
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer request (or the form closing) superseded this generation;
+                // the new generation owns the "regenerating" indicator, so leave it.
+                return;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.ToString(), "Failed to generate the flatness maps.");
+            }
+            finally
+            {
+                // Only clear the indicator if this is still the active, un-cancelled generation.
+                if (ReferenceEquals(this.flatnessCts, cts))
+                    this.SetFlatnessRegenerating(false);
+            }
+        }
+
+        private void SetFlatnessRegenerating(bool generating)
+        {
+            if (this.IsDisposed || !this.IsHandleCreated)
+                return;
+            this.flatnessStatus.Visible = generating;
+            this.tileAverageHeightPreview.Enabled = !generating;
+            this.tileFlatnessPreview.Enabled = !generating;
+            this.tileFlatZones.Enabled = !generating;
+            this.tileFlatZoneIDs.Enabled = !generating;
+        }
+
+        private void InvokeOnUi(Action action)
+        {
+            if (this.IsHandleCreated && !this.IsDisposed)
+            {
+                this.Invoke(action);
+            }
+            else
+            {
+                lock (this.pendingUiActions)
+                    this.pendingUiActions.Enqueue(action);
+            }
+        }
+
+        private void ReplaceFlatnessImage(PictureBox preview, byte[] buffer, int width, int height)
+        {
+            if (this.flatnessHandles.TryGetValue(preview, out GCHandle old))
+            {
+                old.Free();
+                this.flatnessHandles.Remove(preview);
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            preview.Image = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.flatnessHandles[preview] = handle;
+        }
+
+        private void FreeFlatnessHandles()
+        {
+            foreach (GCHandle handle in this.flatnessHandles.Values)
+                handle.Free();
+            this.flatnessHandles.Clear();
+        }
+
+        private void SetLoading(bool loading)
+        {
+            this.isLoading = loading;
+            if (!this.IsHandleCreated)
+                return;
+
+            this.loadingStatus.Visible = loading;
+            this.loadingProgressHost.Visible = loading;
+            this.UseWaitCursor = loading;
+        }
+
+        private async void LoadFileAsync(string filePath)
+        {
+            if (this.isLoading)
+                return;
+
+            this.SetLoading(true);
+            Terrain loaded = null;
+            Exception error = null;
+            try
+            {
+                loaded = await Task.Run(() => Terrain.Read(filePath));
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+
+            this.InvokeOnUi(() =>
+            {
+                if (error != null)
+                {
+                    this.SetLoading(false);
+                    MessageBox.Show(error.ToString(), "Failed to load terrain.");
+                    return;
+                }
+
+                this.terrain = loaded;
+                this.currentFile = new FileInfo(filePath);
+                AppSettings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
+                AppSettings.Default.Save();
+                this.initialize();
+                this.updateTitle();
+                this.SetLoading(false);
+            });
+        }
+
+        private void FlushPendingUiActions()
+        {
+            Action action;
+            lock (this.pendingUiActions)
+            {
+                while (this.pendingUiActions.TryDequeue(out action))
+                    action();
+            }
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+
+            if (this.initialLoadPath != null)
+            {
+                string path = this.initialLoadPath;
+                this.initialLoadPath = null;
+                this.LoadFileAsync(path);
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            this.FlushPendingUiActions();
+            this.SetLoading(this.isLoading);
         }
 
         //
@@ -380,6 +603,8 @@ namespace BZ2TerrainEditor
             foreach (GCHandle handle in this.imageHandles)
                 handle.Free();
             this.imageHandles.Clear();
+
+            this.FreeFlatnessHandles();
         }
 
         public static List<Color> GenerateUniqueColors(int count)
@@ -418,16 +643,13 @@ namespace BZ2TerrainEditor
         }
 
         // TODO this function does way too much, like holy shit it generates the flattening data we use, wtf are we thinking?!
-        private (Bitmap, Bitmap) generateFlatZonesImage()
+        private (byte[], byte[], int, int) generateFlatZonesImage(Terrain terrain, float maxRange, float MergeTolerance, CancellationToken ct)
         {
             if (terrain == null)
-                return (null, null); // TODO double check this is correct, will probably crash
+                return (null, null, 0, 0);
 
 
-            //float maxRange = 0.01f;
-            //float MergeTolerance = 0.01f;
-            float maxRange = (float)nudFlatEnough.Value;
-            float MergeTolerance = (float)nudFlatMerge.Value;
+            // maxRange and MergeTolerance are supplied by the caller (RegenerateFlatnessMaps).
 
 
             int width = terrain.Width / terrain.CLUSTER_SIZE;
@@ -485,6 +707,7 @@ namespace BZ2TerrainEditor
                 // 1. Seed identification
                 for (int y = 0; y < height; y++)
                 {
+                    ct.ThrowIfCancellationRequested();
                     for (int x = 0; x < width; x++)
                     {
                         if (terrain.TileFlatness[x, y] == 0)
@@ -583,6 +806,7 @@ namespace BZ2TerrainEditor
 
                 while (queue.Count > 0)
                 {
+                    ct.ThrowIfCancellationRequested();
                     var (x, y) = queue.Dequeue();
                     //int regionId = regionMap[x, y];
                     int regionId = FindRegion(regionMap[x, y]);
@@ -668,6 +892,7 @@ namespace BZ2TerrainEditor
             int j = 0;
             for (int y = height - 1; y >= 0; y--)
             {
+                ct.ThrowIfCancellationRequested();
                 for (int x = 0; x < width; x++)
                 {
                     float avgHeight = terrain.TileAverageHeight[x, y];
@@ -776,13 +1001,7 @@ namespace BZ2TerrainEditor
                 }
             }
 
-            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-            GCHandle handle2 = GCHandle.Alloc(buffer2, GCHandleType.Pinned);
-            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
-            Bitmap bmp2 = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle2.AddrOfPinnedObject());
-            this.imageHandles.Add(handle);
-            this.imageHandles.Add(handle2);
-            return (bmp, bmp2);
+            return (buffer, buffer2, width, height);
         }
 
         private Bitmap generateNormalImage(byte[,] map)
@@ -939,6 +1158,110 @@ namespace BZ2TerrainEditor
             return bmp;
         }
 
+        private Bitmap generateRotationMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int rot = this.terrain.GetTileRotation(layer, x, y);
+                    byte color = (byte)(rot * 85);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
+        private Bitmap generateFlipMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int flip = this.terrain.GetTileFlip(layer, x, y);
+                    byte color = (byte)(flip != 0 ? 255 : 0);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
+        private Bitmap generateScaleMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int scale = this.terrain.GetTileScale(layer, x, y);
+                    byte color = (byte)(scale * 36);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
+        private Bitmap generateUVModeMapImage(int layer)
+        {
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+
+            byte[] buffer = new byte[width * height * 3];
+
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int mode = this.terrain.GetTileUVMode(layer, x, y);
+                    byte color = (byte)(mode * 85);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+
+            GCHandle handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
+            this.imageHandles.Add(handle);
+            return bmp;
+        }
+
         private Bitmap generate16BitImage(short[,] map, short min, short max)
         {
             int width = map.GetUpperBound(0) + 1;
@@ -996,6 +1319,26 @@ namespace BZ2TerrainEditor
             Bitmap bmp = new Bitmap(width, height, width * 3, PixelFormat.Format24bppRgb, handle.AddrOfPinnedObject());
             this.imageHandles.Add(handle);
             return bmp;
+        }
+
+        private (byte[], int, int) generate16BitBuffer(Single[,] map, Single min, Single max, CancellationToken ct)
+        {
+            int width = map.GetUpperBound(0) + 1;
+            int height = map.GetUpperBound(1) + 1;
+            byte[] buffer = new byte[width * height * 3];
+            int i = 0;
+            for (int y = height - 1; y >= 0; y--)
+            {
+                ct.ThrowIfCancellationRequested();
+                for (int x = 0; x < width; x++)
+                {
+                    byte color = (byte)((float)(map[x, y] - min) / (float)(max - min) * 255.0f);
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                    buffer[i++] = color;
+                }
+            }
+            return (buffer, width, height);
         }
 
         private Bitmap generate16BitImage(Single[,] map, Single min, Single max)
@@ -1102,7 +1445,7 @@ namespace BZ2TerrainEditor
                 dialog.FileName = filename;
                 if (Control.ModifierKeys != Keys.Shift || !File.Exists(dialog.FileName))
                 {
-                    dialog.InitialDirectory = Properties.Settings.Default.OpenFileInitialDirectory;
+                    dialog.InitialDirectory = AppSettings.Default.OpenFileInitialDirectory;
                     dialog.Filter = bitmapFileFilter;
                     if (dialog.ShowDialog() != DialogResult.OK)
                         return null;
@@ -1132,9 +1475,11 @@ namespace BZ2TerrainEditor
             {
                 SaveFileDialog dialog = new SaveFileDialog();
                 dialog.Filter = bitmapFileFilter;
-                dialog.InitialDirectory = Properties.Settings.Default.SaveFileInitialDirectory;
+                dialog.InitialDirectory = AppSettings.Default.SaveFileInitialDirectory;
                 if (dialog.ShowDialog() != DialogResult.OK)
                     return;
+                AppSettings.Default.SaveFileInitialDirectory = Path.GetDirectoryName(dialog.FileName);
+                AppSettings.Default.Save();
 
                 if (dialog.FilterIndex == 1)
                     image.Save(dialog.FileName, ImageFormat.Png);
@@ -1147,9 +1492,9 @@ namespace BZ2TerrainEditor
             }
         }
 
-        protected override void OnClosing(CancelEventArgs e)
+        protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            base.OnClosing(e);
+            base.OnFormClosing(e);
 
             if (this.terrain != null && this.changed)
             {
@@ -1172,6 +1517,7 @@ namespace BZ2TerrainEditor
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            this.flatnessCts?.Cancel();
             this.free();
 
             foreach (Form form in this.forms)
@@ -1181,9 +1527,9 @@ namespace BZ2TerrainEditor
             Program.EditorInstances--;
         }
 
-        #region Event Handlers
+#region Event Handlers
 
-        #region Menu
+#region Menu
 
         private void newTerrain(object sender, EventArgs e)
         {
@@ -1200,27 +1546,12 @@ namespace BZ2TerrainEditor
         {
             OpenFileDialog dialog = new OpenFileDialog();
             dialog.Filter = terrainFileFilter;
-            dialog.InitialDirectory = Properties.Settings.Default.OpenFileInitialDirectory;
+            dialog.InitialDirectory = AppSettings.Default.OpenFileInitialDirectory;
             if (dialog.ShowDialog() == DialogResult.OK)
             {
                 if (this.terrain == null)
                 {
-                    try
-                    {
-                        this.terrain = Terrain.Read(dialog.FileName);
-                    }
-                    catch (Exception bug)
-                    {
-                        MessageBox.Show(bug.ToString(), "Failed to load terrain.");
-                    }
-
-                    if (this.terrain != null)
-                    {
-                        this.currentFile = new FileInfo(dialog.FileName);
-                        Properties.Settings.Default.OpenFileInitialDirectory = this.currentFile.DirectoryName;
-
-                        this.initialize();
-                    }
+                    this.LoadFileAsync(dialog.FileName);
                 }
                 else
                 {
@@ -1241,10 +1572,34 @@ namespace BZ2TerrainEditor
                 return;
             }
 
-            terrain.Write(this.currentFile.FullName);
-            this.changed = false;
+            string filePath = this.currentFile.FullName;
+            this.Cursor = Cursors.WaitCursor;
 
-            this.updateTitle();
+            // Save asynchronously to avoid blocking the UI thread
+            Task.Run(() =>
+            {
+                Exception saveError = null;
+                try
+                {
+                    this.terrain.Write(filePath);
+                }
+                catch (Exception ex)
+                {
+                    saveError = ex;
+                }
+
+                this.BeginInvoke((Action)delegate
+                {
+                    this.Cursor = Cursors.Default;
+                    if (saveError != null)
+                    {
+                        MessageBox.Show(saveError.ToString(), "Failed to save terrain.");
+                        return;
+                    }
+                    this.changed = false;
+                    this.updateTitle();
+                });
+            });
         }
 
         private void saveAsTerrain(object sender, EventArgs e)
@@ -1254,11 +1609,102 @@ namespace BZ2TerrainEditor
 
             SaveFileDialog dialog = new SaveFileDialog();
             dialog.Filter = terrainFileFilter;
-            if (dialog.ShowDialog() == DialogResult.OK)
+            if (dialog.ShowDialog() != DialogResult.OK)
+                return;
+
+            string filePath = dialog.FileName;
+
+            // Ask which TER version to write as (mirrors the version choice when creating a new
+            // terrain). The in-memory terrain keeps its own version; only the saved file uses the
+            // chosen one (resampling happens only in the save path).
+            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version, VersionScope.SameFamily))
             {
-                this.currentFile = new FileInfo(dialog.FileName);
-                this.terrain.Write(this.currentFile.FullName);
-                this.changed = false;
+                if (versionDialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                uint targetVersion = versionDialog.TargetVersion;
+                this.currentFile = new FileInfo(filePath);
+                this.Cursor = Cursors.WaitCursor;
+
+                Task.Run(() =>
+                {
+                    Exception saveError = null;
+                    try
+                    {
+                        this.terrain.Write(filePath, targetVersion);
+                    }
+                    catch (Exception ex)
+                    {
+                        saveError = ex;
+                    }
+
+                    this.BeginInvoke((Action)delegate
+                    {
+                        this.Cursor = Cursors.Default;
+                        if (saveError != null)
+                        {
+                            MessageBox.Show(saveError.ToString(), "Failed to save terrain.");
+                            return;
+                        }
+                        this.changed = false;
+                        this.updateTitle();
+                    });
+                });
+            }
+        }
+
+        private void exportAsVersion(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            SaveFileDialog dialog = new SaveFileDialog();
+            dialog.Filter = terrainFileFilter;
+            if (dialog.ShowDialog() != DialogResult.OK)
+                return;
+
+            string filePath = dialog.FileName;
+
+            // Cross-family conversion (BZ2 <-> BZCC) is a lossy resampling. This writes a
+            // converted COPY to the chosen path and leaves the current window untouched:
+            // currentFile, the working version, and the dirty flag all stay as they were, so
+            // the window never re-homes to a file that doesn't match its in-memory terrain.
+            using (VersionDialog versionDialog = new VersionDialog(this.terrain.Version, VersionScope.AnyFamily))
+            {
+                if (versionDialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                uint targetVersion = versionDialog.TargetVersion;
+                this.Cursor = Cursors.WaitCursor;
+
+                Task.Run(() =>
+                {
+                    Exception exportError = null;
+                    try
+                    {
+                        this.terrain.Write(filePath, targetVersion);
+                    }
+                    catch (Exception ex)
+                    {
+                        exportError = ex;
+                    }
+
+                    this.BeginInvoke((Action)delegate
+                    {
+                        this.Cursor = Cursors.Default;
+                        if (exportError != null)
+                        {
+                            MessageBox.Show(exportError.ToString(), "Failed to export terrain.");
+                            return;
+                        }
+                        string dirtyNote = this.changed ? " (with unsaved changes)" : string.Empty;
+                        MessageBox.Show(
+                            string.Format(
+                                "Exported a converted copy as version {0} to \"{1}\".\r\n\r\nThe current window is unchanged (still version {2}{3}).",
+                                targetVersion, Path.GetFileName(filePath), this.terrain.Version, dirtyNote),
+                            "Exported terrain", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    });
+                });
             }
         }
 
@@ -1269,7 +1715,7 @@ namespace BZ2TerrainEditor
 
         private void menuHelpForums_Click(object sender, EventArgs e)
         {
-            Process.Start("http://bzforum.matesfamily.org/");
+            Process.Start(new ProcessStartInfo("http://bzforum.matesfamily.org/") { UseShellExecute = true });
         }
 
         private void menuHelpAbout_Click(object sender, EventArgs e)
@@ -1278,9 +1724,9 @@ namespace BZ2TerrainEditor
             dialog.ShowDialog();
         }
 
-        #endregion
+#endregion
 
-        #region Height Map
+#region Height Map
 
         private void heightMapPreview_Click(object sender, EventArgs e)
         {
@@ -1289,6 +1735,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.heightMapPreview.Image, "Height Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.heightMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -1304,7 +1752,7 @@ namespace BZ2TerrainEditor
                 if (Control.ModifierKeys != Keys.Shift || !File.Exists(dialog.FileName))
                 {
                     // not holding just shift
-                    dialog.InitialDirectory = Properties.Settings.Default.OpenFileInitialDirectory;
+                    dialog.InitialDirectory = AppSettings.Default.OpenFileInitialDirectory;
                     dialog.Filter = heightMapFileFilter;
                     dialog.FilterIndex = lastHeightFilterIndex;
                     if (dialog.ShowDialog() != DialogResult.OK)
@@ -1510,9 +1958,11 @@ namespace BZ2TerrainEditor
             {
                 SaveFileDialog dialog = new SaveFileDialog();
                 dialog.Filter = heightMapFileFilter;
-                dialog.InitialDirectory = Properties.Settings.Default.SaveFileInitialDirectory;
+                dialog.InitialDirectory = AppSettings.Default.SaveFileInitialDirectory;
                 if (dialog.ShowDialog() != DialogResult.OK)
                     return;
+                AppSettings.Default.SaveFileInitialDirectory = Path.GetDirectoryName(dialog.FileName);
+                AppSettings.Default.Save();
 
                 if (dialog.FilterIndex == 1)
                 {
@@ -1802,9 +2252,9 @@ namespace BZ2TerrainEditor
             this.heightMapOverlay.Visible = this.heightMapOverlayCheck.Checked;
         }
 
-        #endregion
+#endregion
 
-        #region Color Map
+#region Color Map
 
         private void colorMapPreview_Click(object sender, EventArgs e)
         {
@@ -1813,6 +2263,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.colorMapPreview.Image, "Color Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.colorMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -1852,9 +2304,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.colorMapPreview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Normal Map
+#region Normal Map
 
         private void normalMapPreview_Click(object sender, EventArgs e)
         {
@@ -1863,6 +2315,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.normalMapPreview.Image, "Normal Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.normalMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -1910,9 +2364,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.normalMapPreview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Cell Type Map
+#region Cell Type Map
 
         private void cellMapPreview_Click(object sender, EventArgs e)
         {
@@ -1921,6 +2375,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.cellMapPreview.Image, "Cell Type Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.cellMapPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2074,9 +2530,9 @@ namespace BZ2TerrainEditor
             this.saveImage(generateCellTypeImage(this.terrain.CellMap, CellType.Sloped));
         }
         
-        #endregion
+#endregion
 
-        #region Alpha Map 1
+#region Alpha Map 1
 
         private void alphaMap1Preview_Click(object sender, EventArgs e)
         {
@@ -2085,6 +2541,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.alphaMap1Preview.Image, "Alpha Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.alphaMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2118,9 +2576,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.alphaMap1Preview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Alpha Map 2
+#region Alpha Map 2
 
         private void alphaMap2Preview_Click(object sender, EventArgs e)
         {
@@ -2129,6 +2587,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.alphaMap2Preview.Image, "Alpha Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.alphaMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2162,9 +2622,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.alphaMap2Preview.Image);
         }
 
-        #endregion
+#endregion
         
-        #region Alpha Map 3
+#region Alpha Map 3
 
         private void alphaMap3Preview_Click(object sender, EventArgs e)
         {
@@ -2173,6 +2633,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.alphaMap3Preview.Image, "Alpha Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.alphaMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2206,9 +2668,9 @@ namespace BZ2TerrainEditor
             this.saveImage(this.alphaMap3Preview.Image);
         }
 
-        #endregion
+#endregion
 
-        #region Tile Map
+#region Tile Map
 
         private void importTileMap(int layer)
         {
@@ -2242,6 +2704,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap0Preview.Image, "Tile Map (Layer 0)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap0Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2266,6 +2730,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap1Preview.Image, "Tile Map (Layer 1)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap1Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2289,6 +2755,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap2Preview.Image, "Tile Map (Layer 2)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap2Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2312,6 +2780,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileMap3Preview.Image, "Tile Map (Layer 3)");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileMap3Preview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2328,6 +2798,542 @@ namespace BZ2TerrainEditor
             this.saveImage(this.tileMap3Preview.Image);
         }
 
+#endregion
+
+#endregion
+
+#region Rotation Map
+
+        private void importRotationMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastRotationMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte rot = (byte)Math.Min(3, val / 64);
+                    this.terrain.SetTileRotation(layer, x, y, rot);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void rotationMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.rotationMap0Preview.Image, "Rotation Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap0Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void rotationMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importRotationMap(0);
+        }
+
+        private void rotationMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.rotationMap0Preview.Image);
+        }
+
+        private void rotationMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.rotationMap1Preview.Image, "Rotation Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap1Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void rotationMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importRotationMap(1);
+        }
+
+        private void rotationMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.rotationMap1Preview.Image);
+        }
+
+        private void rotationMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.rotationMap2Preview.Image, "Rotation Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap2Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void rotationMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importRotationMap(2);
+        }
+
+        private void rotationMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.rotationMap2Preview.Image);
+        }
+
+        private void rotationMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.rotationMap3Preview.Image, "Rotation Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.rotationMap3Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void rotationMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importRotationMap(3);
+        }
+
+        private void rotationMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.rotationMap3Preview.Image);
+        }
+
+        #region Flip Map
+
+        private void importFlipMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastFlipMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte flip = (byte)(val >= 128 ? 1 : 0);
+                    this.terrain.SetTileFlip(layer, x, y, flip);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void flipMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap0Preview.Image, "Flip Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap0Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void flipMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(0);
+        }
+
+        private void flipMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap0Preview.Image);
+        }
+
+        private void flipMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap1Preview.Image, "Flip Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap1Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void flipMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(1);
+        }
+
+        private void flipMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap1Preview.Image);
+        }
+
+        private void flipMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap2Preview.Image, "Flip Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap2Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void flipMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(2);
+        }
+
+        private void flipMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap2Preview.Image);
+        }
+
+        private void flipMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.flipMap3Preview.Image, "Flip Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.flipMap3Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void flipMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importFlipMap(3);
+        }
+
+        private void flipMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.flipMap3Preview.Image);
+        }
+
+        #endregion
+
+        #region Scale Map
+
+        private void importScaleMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastScaleMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte scale = (byte)Math.Min(7, (val + 18) / 36);
+                    this.terrain.SetTileScale(layer, x, y, scale);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void scaleMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap0Preview.Image, "Scale Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap0Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void scaleMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(0);
+        }
+
+        private void scaleMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap0Preview.Image);
+        }
+
+        private void scaleMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap1Preview.Image, "Scale Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap1Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void scaleMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(1);
+        }
+
+        private void scaleMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap1Preview.Image);
+        }
+
+        private void scaleMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap2Preview.Image, "Scale Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap2Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void scaleMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(2);
+        }
+
+        private void scaleMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap2Preview.Image);
+        }
+
+        private void scaleMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.scaleMap3Preview.Image, "Scale Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.scaleMap3Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void scaleMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importScaleMap(3);
+        }
+
+        private void scaleMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.scaleMap3Preview.Image);
+        }
+
+        #endregion
+
+        #region UV Mode Map
+
+        private void importUVModeMap(int layer)
+        {
+            if (this.terrain == null)
+                return;
+
+            int width = this.terrain.Width / this.terrain.CLUSTER_SIZE;
+            int height = this.terrain.Height / this.terrain.CLUSTER_SIZE;
+            Bitmap bitmap = this.loadBitmap(ref lastUVModeMap[layer], width, height);
+            if (bitmap == null)
+                return;
+
+            bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            byte[] buffer = new byte[data.Height * data.Stride];
+            Marshal.Copy(data.Scan0, buffer, 0, buffer.Length);
+
+            for (int y = 0; y < data.Height; y++)
+            {
+                for (int x = 0; x < data.Width; x++)
+                {
+                    byte val = buffer[y * data.Stride + x * 3];
+                    byte mode = (byte)Math.Min(3, val / 64);
+                    this.terrain.SetTileUVMode(layer, x, y, mode);
+                }
+            }
+
+            this.changed = true;
+            this.initialize();
+        }
+
+        private void uvModeMap0Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap0Preview.Image, "UV Mode Map (Layer 0)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap0Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void uvModeMap0Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(0);
+        }
+
+        private void uvModeMap0Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap0Preview.Image);
+        }
+
+        private void uvModeMap1Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap1Preview.Image, "UV Mode Map (Layer 1)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap1Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void uvModeMap1Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(1);
+        }
+
+        private void uvModeMap1Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap1Preview.Image);
+        }
+
+        private void uvModeMap2Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap2Preview.Image, "UV Mode Map (Layer 2)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap2Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void uvModeMap2Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(2);
+        }
+
+        private void uvModeMap2Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap2Preview.Image);
+        }
+
+        private void uvModeMap3Preview_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            ImageViewer viewer = new ImageViewer(this.uvModeMap3Preview.Image, "UV Mode Map (Layer 3)");
+            this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.uvModeMap3Preview.PointToScreen(Point.Empty);
+            viewer.Show();
+        }
+
+        private void uvModeMap3Import_Click(object sender, EventArgs e)
+        {
+            this.importUVModeMap(3);
+        }
+
+        private void uvModeMap3Export_Click(object sender, EventArgs e)
+        {
+            if (this.terrain == null)
+                return;
+
+            this.saveImage(this.uvModeMap3Preview.Image);
+        }
+
         #endregion
 
         #region Flatness Maps
@@ -2339,6 +3345,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileAverageHeightPreview.Image, "Cluster Average Height Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileAverageHeightPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2349,6 +3357,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileFlatnessPreview.Image, "Cluster Flatness Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileFlatnessPreview.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2359,6 +3369,8 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileFlatZones.Image, "Cluster Flat Zones Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileFlatZones.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
@@ -2369,14 +3381,16 @@ namespace BZ2TerrainEditor
 
             ImageViewer viewer = new ImageViewer(this.tileFlatZoneIDs.Image, "Cluster Flat Zones ID Map");
             this.forms.Add(viewer);
+            viewer.StartPosition = FormStartPosition.Manual;
+            viewer.Location = this.tileFlatZoneIDs.PointToScreen(Point.Empty);
             viewer.Show();
         }
 
-        #endregion
+#endregion
 
-        #endregion
+#endregion
 
-        #endregion
+#endregion
 
         private void toolStripButton2_Click(object sender, EventArgs e)
         {

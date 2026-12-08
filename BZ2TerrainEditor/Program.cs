@@ -33,7 +33,7 @@ namespace BZ2TerrainEditor
 		[STAThread]
 		public static void Main(string[] args)
 		{
-			Application.EnableVisualStyles();
+            ApplicationConfiguration.Initialize();
 
 			Editor editor;
 
